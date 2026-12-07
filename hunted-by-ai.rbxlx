@@ -1,0 +1,1530 @@
+<roblox version="4">
+  <Item class="ServerScriptService" referent="0">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="1">
+      <Properties>
+        <string name="Name">HuntedServer</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[-- ============================================================
+-- HUNTED BY THE AI - PART 1 v3 (SERVER)
+-- Bigger lobby (stairs, balcony, ornaments, interactables),
+-- detailed sliding doors, flashback lab set for the cutscene.
+-- States: Lobby -> Countdown (stand on pad) -> InFacility
+-- ============================================================
+
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+-- ---------- Synced state ----------
+local stateFolder = ReplicatedStorage:FindFirstChild("HuntedState")
+if not stateFolder then
+	stateFolder = Instance.new("Folder")
+	stateFolder.Name = "HuntedState"
+	stateFolder.Parent = ReplicatedStorage
+end
+local function getOrCreate(className, name, parent)
+	local v = parent:FindFirstChild(name)
+	if not v then
+		v = Instance.new(className)
+		v.Name = name
+		v.Parent = parent
+	end
+	return v
+end
+local gameState = getOrCreate("StringValue", "GameState", stateFolder)
+gameState.Value = "Lobby"
+local countdownVal = getOrCreate("IntValue", "Countdown", stateFolder)
+countdownVal.Value = 0
+local elapsedVal = getOrCreate("IntValue", "Elapsed", stateFolder)
+elapsedVal.Value = 0
+local remotes = getOrCreate("Folder", "HuntedRemotes", ReplicatedStorage)
+local requestStart = getOrCreate("RemoteEvent", "RequestStart", remotes)
+local requestReturn = getOrCreate("RemoteEvent", "RequestReturn", remotes)
+
+-- ---------- Mood ----------
+Lighting.ClockTime = 0.4
+Lighting.Brightness = 2.2
+Lighting.Ambient = Color3.fromRGB(52, 56, 70)
+Lighting.OutdoorAmbient = Color3.fromRGB(70, 76, 92)
+Lighting.FogColor = Color3.fromRGB(10, 12, 18)
+Lighting.FogStart = 70
+Lighting.FogEnd = 260
+if not Lighting:FindFirstChild("HuntedAtmosphere") then
+	local a = Instance.new("Atmosphere")
+	a.Name = "HuntedAtmosphere"
+	a.Density = 0.32
+	a.Color = Color3.fromRGB(130, 150, 180)
+	a.Parent = Lighting
+end
+if not Lighting:FindFirstChild("HuntedBloom") then
+	local b = Instance.new("BloomEffect")
+	b.Name = "HuntedBloom"
+	b.Intensity = 0.7
+	b.Size = 24
+	b.Parent = Lighting
+end
+if not Lighting:FindFirstChild("HuntedCorrection") then
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name = "HuntedCorrection"
+	cc.TintColor = Color3.fromRGB(210, 225, 255)
+	cc.Contrast = 0.15
+	cc.Saturation = -0.25
+	cc.Parent = Lighting
+end
+
+-- ---------- Helpers ----------
+local buildRoot = Workspace:FindFirstChild("HuntedBuild")
+if buildRoot then buildRoot:Destroy() end
+buildRoot = Instance.new("Folder")
+buildRoot.Name = "HuntedBuild"
+buildRoot.Parent = Workspace
+
+local function part(parent, name, size, cframe, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Parent = parent
+	return p
+end
+
+-- Wall sign: plate sized to its text, fixed TextSize, wrapped (no stretching)
+local function sign(parent, name, pos, lookAt, size, text, textColor, textSize)
+	local post = part(parent, name, size, CFrame.lookAt(pos, lookAt),
+		Color3.fromRGB(14, 16, 24), Enum.Material.SmoothPlastic)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 50
+	gui.Parent = post
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(0.92, 0.9)
+	label.Position = UDim2.fromScale(0.04, 0.05)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = false
+	label.TextSize = textSize or 36
+	label.TextWrapped = true
+	label.TextColor3 = textColor
+	label.Text = text
+	label.Parent = gui
+	return post
+end
+
+-- Floating hologram text: BillboardGui ALWAYS faces the player, pixel-sized
+-- (can never stretch), gently used for pad / locked-door style messages.
+local function floatingText(parent, name, pos, text, textColor, studsUp)
+	local anchor = part(parent, name .. "Anchor", Vector3.new(0.6, 0.6, 0.6), CFrame.new(pos),
+		Color3.fromRGB(0, 255, 190), Enum.Material.Neon)
+	anchor.CanCollide = false
+	anchor.Transparency = 0.35
+	local gui = Instance.new("BillboardGui")
+	gui.Name = name
+	gui.Size = UDim2.fromOffset(460, 120)
+	gui.StudsOffset = Vector3.new(0, studsUp or 2.5, 0)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 60
+	gui.Parent = anchor
+	local bg = Instance.new("Frame")
+	bg.BackgroundColor3 = Color3.fromRGB(4, 8, 10)
+	bg.BackgroundTransparency = 0.35
+	bg.BorderSizePixel = 0
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.Parent = gui
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(0.94, 0.9)
+	label.Position = UDim2.fromScale(0.03, 0.05)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = false
+	label.TextSize = 30
+	label.TextWrapped = true
+	label.TextColor3 = textColor
+	label.Text = text
+	label.Parent = bg
+	return anchor, gui
+end
+
+-- FUTURISTIC sliding door. Parts named M_* are RIGGED TO THE PANEL and
+-- move with it (window, handle, lights) - the frame/track/terminal stay.
+-- Panel slides INTO the wall pocket along its own plane.
+local function slidingDoor(parent, name, center, faceLookAt, panelColor)
+	local baseCF = CFrame.lookAt(center, faceLookAt)
+	local group = Instance.new("Folder")
+	group.Name = name
+	group.Parent = parent
+	-- outer tech-frame + overhead track with hydraulic pistons
+	part(group, "FrameL", Vector3.new(0.9, 10, 1.1), baseCF * CFrame.new(-3.6, 0.5, 0), Color3.fromRGB(22, 24, 32), Enum.Material.Metal)
+	part(group, "FrameR", Vector3.new(0.9, 10, 1.1), baseCF * CFrame.new(3.6, 0.5, 0), Color3.fromRGB(22, 24, 32), Enum.Material.Metal)
+	part(group, "FrameGlowL", Vector3.new(0.18, 9.4, 0.2), baseCF * CFrame.new(-3.05, 0.5, 0.5), TEAL, Enum.Material.Neon)
+	part(group, "FrameGlowR", Vector3.new(0.18, 9.4, 0.2), baseCF * CFrame.new(3.05, 0.5, 0.5), TEAL, Enum.Material.Neon)
+	part(group, "Track", Vector3.new(13.5, 0.8, 1.2), baseCF * CFrame.new(1.5, 5.6, 0), Color3.fromRGB(16, 18, 24), Enum.Material.Metal)
+	for i = -1, 1 do
+		local piston = part(group, "Piston", Vector3.new(0.45, 0.45, 2.6), baseCF * CFrame.new(i * 3.4 + 1.5, 5.6, 0) * CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(150, 158, 170), Enum.Material.Metal)
+		piston.Shape = Enum.PartType.Cylinder
+	end
+	part(group, "Pocket", Vector3.new(6.6, 9.6, 0.6), baseCF * CFrame.new(6.8, 0.5, -0.35), Color3.fromRGB(18, 20, 28), Enum.Material.Metal)
+	-- floor guide lights leading to the door
+	for s = -1, 1, 2 do
+		local guide = part(group, "GuideLight", Vector3.new(0.35, 0.08, 5), baseCF * CFrame.new(s * 2.6, -4.9, 2.8), TEAL, Enum.Material.Neon)
+		guide.CanCollide = false
+	end
+	-- wall control terminal: screen + keypad buttons
+	part(group, "TerminalPost", Vector3.new(0.8, 4.6, 0.5), baseCF * CFrame.new(-4.6, -2.2, 0.4), Color3.fromRGB(24, 27, 36), Enum.Material.Metal)
+	local termScreen = part(group, "TerminalScreen", Vector3.new(0.7, 1, 0.15), baseCF * CFrame.new(-4.6, -0.9, 0.72), Color3.fromRGB(20, 90, 110), Enum.Material.Neon)
+	termScreen.CanCollide = false
+	for b = 0, 2 do
+		local btn = part(group, "TermBtn", Vector3.new(0.18, 0.18, 0.12), baseCF * CFrame.new(-4.85 + b * 0.28, -1.9, 0.7),
+			b == 0 and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(70, 255, 150), Enum.Material.Neon)
+		btn.CanCollide = false
+	end
+
+	-- THE PANEL + everything rigged to it (M_*)
+	local panel = part(group, "Panel", Vector3.new(6.2, 9, 0.5), baseCF * CFrame.new(0, 0.5, 0), panelColor, Enum.Material.Metal)
+	part(group, "M_InnerPanel", Vector3.new(5, 7.4, 0.22), baseCF * CFrame.new(0, 0.4, 0.34), Color3.fromRGB(52, 57, 70), Enum.Material.Metal)
+	part(group, "M_Seam", Vector3.new(0.14, 8.6, 0.12), baseCF * CFrame.new(0, 0.5, 0.47), TEAL, Enum.Material.Neon)
+	part(group, "M_Window", Vector3.new(4.4, 0.85, 0.14), baseCF * CFrame.new(0, 2.4, 0.46), Color3.fromRGB(130, 225, 255), Enum.Material.Glass)
+	part(group, "M_WindowGlow", Vector3.new(4.7, 0.16, 0.1), baseCF * CFrame.new(0, 2.92, 0.47), TEAL, Enum.Material.Neon)
+	for v = 1, 3 do
+		part(group, "M_Vent" .. v, Vector3.new(3.6, 0.22, 0.1), baseCF * CFrame.new(0, -1.2 - v * 0.55, 0.47), Color3.fromRGB(14, 15, 20), Enum.Material.SmoothPlastic)
+	end
+	for c = 1, 2 do
+		local chev = part(group, "M_Chevron" .. c, Vector3.new(0.22, 1.5, 0.1),
+			baseCF * CFrame.new(-2 + c * 0.55, -3.4, 0.47) * CFrame.Angles(0, 0, math.rad(35)),
+			Color3.fromRGB(255, 190, 40), Enum.Material.Neon)
+		chev.CanCollide = false
+	end
+	part(group, "M_HandleBar", Vector3.new(0.22, 2.2, 0.22), baseCF * CFrame.new(2.45, 0, 0.62), Color3.fromRGB(195, 200, 210), Enum.Material.Metal)
+	part(group, "M_HandleMountT", Vector3.new(0.22, 0.22, 0.4), baseCF * CFrame.new(2.45, 1, 0.45), Color3.fromRGB(120, 125, 135), Enum.Material.Metal)
+	part(group, "M_HandleMountB", Vector3.new(0.22, 0.22, 0.4), baseCF * CFrame.new(2.45, -1, 0.45), Color3.fromRGB(120, 125, 135), Enum.Material.Metal)
+	local lock = part(group, "M_LockLight", Vector3.new(0.55, 0.55, 0.25), baseCF * CFrame.new(-2.45, 3.7, 0.45), Color3.fromRGB(255, 60, 60), Enum.Material.Neon)
+	lock.CanCollide = false
+	local kl = Instance.new("PointLight")
+	kl.Color = Color3.fromRGB(255, 60, 60)
+	kl.Range = 8
+	kl.Parent = lock
+	return group, panel, lock
+end
+
+local DARK = Color3.fromRGB(34, 36, 46)
+local WALL = Color3.fromRGB(44, 46, 58)
+local FLOOR = Color3.fromRGB(50, 52, 64)
+local TEAL = Color3.fromRGB(0, 255, 190)
+local RED = Color3.fromRGB(255, 70, 70)
+local WHITE_TEXT = Color3.fromRGB(215, 220, 232)
+local GOLD = Color3.fromRGB(212, 175, 55)
+
+-- ============================================================
+-- LOBBY (bigger: 120x120, stairs, balcony, interactables)
+-- ============================================================
+local lobby = Instance.new("Folder")
+lobby.Name = "Lobby"
+lobby.Parent = buildRoot
+
+part(lobby, "LobbyFloor", Vector3.new(120, 1, 120), CFrame.new(0, -0.5, 0), FLOOR, Enum.Material.Concrete)
+-- floor inlay cross (ornamental)
+local inlay1 = part(lobby, "FloorInlay1", Vector3.new(70, 0.06, 1.2), CFrame.new(0, 0.03, 0), TEAL, Enum.Material.Neon)
+inlay1.CanCollide = false
+local inlay2 = part(lobby, "FloorInlay2", Vector3.new(1.2, 0.06, 70), CFrame.new(0, 0.03, 0), TEAL, Enum.Material.Neon)
+inlay2.CanCollide = false
+
+local wallH = 16
+part(lobby, "WallBack", Vector3.new(120, wallH, 1), CFrame.new(0, wallH / 2, -60), WALL, Enum.Material.Concrete)
+part(lobby, "WallFront", Vector3.new(120, wallH, 1), CFrame.new(0, wallH / 2, 60), WALL, Enum.Material.Concrete)
+part(lobby, "WallLeft", Vector3.new(1, wallH, 120), CFrame.new(-60, wallH / 2, 0), WALL, Enum.Material.Concrete)
+part(lobby, "WallRight", Vector3.new(1, wallH, 120), CFrame.new(60, wallH / 2, 0), WALL, Enum.Material.Concrete)
+part(lobby, "Ceiling", Vector3.new(120, 1, 120), CFrame.new(0, wallH + 0.5, 0), DARK, Enum.Material.Concrete)
+
+-- better wall texture: wood wainscot band + fluted slat feature wall
+-- (back) + glowing window panels (front) so walls read as real surfaces
+for _, s in ipairs({ -1, 1 }) do
+	part(lobby, "WainscotFB", Vector3.new(120, 3, 0.4), CFrame.new(0, 1.5, s * 59.3), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+	part(lobby, "WainscotLR", Vector3.new(0.4, 3, 120), CFrame.new(s * 59.3, 1.5, 0), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+end
+for x = -56, 56, 3.2 do
+	local slat = part(lobby, "FluteSlat", Vector3.new(1.4, 22, 0.35), CFrame.new(x, 11, -59.35), Color3.fromRGB(112, 80, 50), Enum.Material.Wood)
+	slat.CanCollide = false
+end
+for i = -1.5, 1.5 do
+	local win = part(lobby, "WindowGlow", Vector3.new(18, 13, 0.3), CFrame.new(i * 28, 15, 59.35), Color3.fromRGB(170, 205, 235), Enum.Material.Glass)
+	win.Transparency = 0.25
+	win.CanCollide = false
+	part(lobby, "WindowFrameT", Vector3.new(19, 0.6, 0.5), CFrame.new(i * 28, 21.8, 59.3), DARK, Enum.Material.Metal)
+	part(lobby, "WindowFrameB", Vector3.new(19, 0.6, 0.5), CFrame.new(i * 28, 8.2, 59.3), DARK, Enum.Material.Metal)
+	local wl = Instance.new("PointLight")
+	wl.Color = Color3.fromRGB(190, 215, 245)
+	wl.Range = 46
+	wl.Brightness = 1.1
+	wl.Parent = win
+end
+-- strong ceiling lights so the lobby is clearly visible
+for ix = -1, 1 do
+	for iz = -1, 1 do
+		local fix = part(lobby, "LobbyLightFix", Vector3.new(1, 1, 1), CFrame.new(ix * 30, wallH - 2, iz * 30), DARK, Enum.Material.Metal)
+		fix.Transparency = 1
+		fix.CanCollide = false
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 238, 205)
+		pl.Range = 62
+		pl.Brightness = 1.5
+		pl.Shadows = true
+		pl.Parent = fix
+	end
+end
+
+-- ceiling light panels + hanging chandelier (ornaments)
+for ix = -1, 1 do
+	for iz = -1, 1 do
+		local lp = part(lobby, "CeilLight", Vector3.new(10, 0.3, 3), CFrame.new(ix * 30, wallH - 0.3, iz * 30), Color3.fromRGB(200, 235, 255), Enum.Material.Neon)
+		lp.CanCollide = false
+	end
+end
+local chandCable = part(lobby, "ChandCable", Vector3.new(0.3, 5, 0.3), CFrame.new(0, wallH - 2.5, 0), DARK, Enum.Material.Metal)
+chandCable.CanCollide = false
+local chand = part(lobby, "Chandelier", Vector3.new(7, 0.5, 7), CFrame.new(0, wallH - 5.2, 0), GOLD, Enum.Material.Metal)
+chand.Shape = Enum.PartType.Cylinder
+chand.CanCollide = false
+local chandLight = Instance.new("PointLight")
+chandLight.Color = Color3.fromRGB(255, 230, 180)
+chandLight.Range = 55
+chandLight.Brightness = 1.6
+chandLight.Parent = chand
+
+-- wall panels, cracks, pipes, alarms (haunted dressing)
+math.randomseed(7)
+for i = 1, 20 do
+	local side = i % 4
+	local t = -52 + (i * 5.3) % 104
+	local pos, rot
+	if side == 0 then pos, rot = Vector3.new(t, 9, -59.4), 0
+	elseif side == 1 then pos, rot = Vector3.new(t, 9, 59.4), 0
+	elseif side == 2 then pos, rot = Vector3.new(-59.4, 9, t), 90
+	else pos, rot = Vector3.new(59.4, 9, t), 90 end
+	local panel = part(lobby, "WallPanel", Vector3.new(7, 10, 0.3), CFrame.new(pos) * CFrame.Angles(0, math.rad(rot), 0), DARK, Enum.Material.Metal)
+	panel.CanCollide = false
+	local crack = part(lobby, "Crack", Vector3.new(0.25, math.random(2, 5), 0.1),
+		panel.CFrame * CFrame.new(math.random(-2, 2), 0, 0.25) * CFrame.Angles(0, 0, math.rad(math.random(-25, 25))),
+		Color3.fromRGB(8, 8, 12), Enum.Material.SmoothPlastic)
+	crack.CanCollide = false
+end
+for _, pos in ipairs({ Vector3.new(-58, 14, -58), Vector3.new(58, 14, -58), Vector3.new(-58, 14, 58), Vector3.new(58, 14, 58) }) do
+	local bulb = part(lobby, "AlarmLight", Vector3.new(0.8, 0.8, 0.8), CFrame.new(pos), RED, Enum.Material.Neon)
+	bulb.CanCollide = false
+	local pl = Instance.new("PointLight")
+	pl.Color = RED
+	pl.Range = 22
+	pl.Parent = bulb
+end
+for _, pos in ipairs({ Vector3.new(-52, 2, 52), Vector3.new(52, 2, -52) }) do
+	local sp = part(lobby, "SmokeSource", Vector3.new(1, 1, 1), CFrame.new(pos), DARK, Enum.Material.SmoothPlastic)
+	sp.Transparency = 1
+	sp.CanCollide = false
+	local smoke = Instance.new("Smoke")
+	smoke.Color = Color3.fromRGB(90, 95, 110)
+	smoke.Opacity = 0.16
+	smoke.Size = 10
+	smoke.RiseVelocity = 1.2
+	smoke.Parent = sp
+end
+
+sign(lobby, "TitleSign", Vector3.new(0, 18.5, -59.2), Vector3.new(0, 18.5, 0),
+	Vector3.new(30, 7, 0.6), "HUNTED\nBY THE AI", TEAL, 64)
+sign(lobby, "TaglineSign", Vector3.new(0, 10.6, -35.5), Vector3.new(0, 10.6, 0),
+	Vector3.new(26, 2.6, 0.4), "THE GAME REMEMBERS HOW YOU RUN", Color3.fromRGB(255, 120, 120), 28)
+
+-- STAIRS up the right side to a BALCONY overlooking the lobby
+local stairBaseX, stairTopZ = 46, -34
+for i = 0, 11 do
+	part(lobby, "Stair" .. i, Vector3.new(16, 1, 2.8), CFrame.new(stairBaseX, 0.5 + i, 22 - i * 2.8), DARK, Enum.Material.Metal)
+end
+-- MEZZANINE: open 2nd-floor walkways around the edges (like the photo) -
+-- you stand upstairs and look DOWN into the lobby through glass rails.
+local MEZZ_Y = 12
+part(lobby, "MezzBack", Vector3.new(120, 1, 24), CFrame.new(0, MEZZ_Y, -48), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzRight", Vector3.new(18, 1, 120), CFrame.new(51, MEZZ_Y, 0), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzLeft", Vector3.new(18, 1, 120), CFrame.new(-51, MEZZ_Y, 0), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzFront", Vector3.new(84, 1, 18), CFrame.new(0, MEZZ_Y, 51), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+-- support columns under the mezzanine inner corners
+for _, pos in ipairs({ Vector3.new(-42, 6, -36), Vector3.new(42, 6, -36), Vector3.new(-42, 6, 42), Vector3.new(42, 6, 42) }) do
+	part(lobby, "MezzColumn", Vector3.new(1.8, 12, 1.8), CFrame.new(pos), DARK, Enum.Material.Metal)
+	part(lobby, "MezzColumnTrim", Vector3.new(2.2, 0.4, 2.2), CFrame.new(pos + Vector3.new(0, 5.4, 0)), GOLD, Enum.Material.Metal)
+end
+-- warm lights under the mezzanine so the ground floor stays bright
+for _, pos in ipairs({ Vector3.new(0, 10.8, -36), Vector3.new(-42, 10.8, 0), Vector3.new(42, 10.8, 0), Vector3.new(0, 10.8, 42) }) do
+	local strip = part(lobby, "MezzUnderLight", Vector3.new(14, 0.25, 1.4), CFrame.new(pos), Color3.fromRGB(255, 225, 170), Enum.Material.Neon)
+	strip.CanCollide = false
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 228, 180)
+	pl.Range = 40
+	pl.Brightness = 1.2
+	pl.Parent = strip
+end
+-- glass railings along every open mezzanine edge (see-through, still solid)
+local function glassRail(name, size, pos)
+	local rail = part(lobby, name, size, CFrame.new(pos), Color3.fromRGB(190, 220, 235), Enum.Material.Glass)
+	rail.Transparency = 0.45
+	part(lobby, name .. "Top", Vector3.new(size.X + 0.15, 0.35, size.Z + 0.15), CFrame.new(pos + Vector3.new(0, 1.65, 0)), GOLD, Enum.Material.Metal)
+	return rail
+end
+glassRail("RailBack", Vector3.new(84, 3, 0.3), Vector3.new(0, MEZZ_Y + 2, -36))
+glassRail("RailLeft", Vector3.new(0.3, 3, 72), Vector3.new(-42, MEZZ_Y + 2, 0))
+glassRail("RailRightA", Vector3.new(0.3, 3, 20), Vector3.new(42, MEZZ_Y + 2, -26))
+glassRail("RailRightB", Vector3.new(0.3, 3, 36), Vector3.new(42, MEZZ_Y + 2, 20))
+glassRail("RailFront", Vector3.new(84, 3, 0.3), Vector3.new(0, MEZZ_Y + 2, 42))
+-- mezzanine ornaments: lounge sofas + bookshelf wall upstairs
+for _, x in ipairs({ -26, 26 }) do
+	part(lobby, "MezzSofa", Vector3.new(10, 1.6, 3.6), CFrame.new(x, MEZZ_Y + 1.3, -53), Color3.fromRGB(120, 125, 135), Enum.Material.SmoothPlastic)
+	part(lobby, "MezzSofaBack", Vector3.new(10, 3.4, 1), CFrame.new(x, MEZZ_Y + 2.2, -55), Color3.fromRGB(105, 110, 122), Enum.Material.SmoothPlastic)
+	local shelf = part(lobby, "Shelf", Vector3.new(12, 7, 1), CFrame.new(x, MEZZ_Y + 4, -59.2), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+	shelf.CanCollide = false
+	for b = 1, 7 do
+		local book = part(lobby, "Book", Vector3.new(0.8, math.random(2, 3), 0.6),
+			CFrame.new(x - 5 + b * 1.4, MEZZ_Y + 3.2 + (b % 2) * 2.4, -58.6),
+			Color3.fromHSV(math.random(), 0.5, 0.75), Enum.Material.SmoothPlastic)
+		book.CanCollide = false
+	end
+end
+sign(lobby, "MezzSign", Vector3.new(0, MEZZ_Y + 3.4, -35.4), Vector3.new(0, MEZZ_Y + 3.4, 0),
+	Vector3.new(17, 3.2, 0.4), "MEZZANINE", WHITE_TEXT, 32)
+
+-- pillars with gold trim + benches (seats you can sit on)
+local flickerStrips = {}
+for _, x in ipairs({ -30, 30 }) do
+	for _, z in ipairs({ -20, 24 }) do
+		part(lobby, "Pillar", Vector3.new(2.4, wallH, 2.4), CFrame.new(x, wallH / 2, z), DARK, Enum.Material.Metal)
+		part(lobby, "PillarTrim", Vector3.new(2.8, 0.5, 2.8), CFrame.new(x, 12, z), GOLD, Enum.Material.Metal)
+		local strip = part(lobby, "LightStrip", Vector3.new(0.4, 10, 0.4), CFrame.new(x, 7, z + 1.4), TEAL, Enum.Material.Neon)
+		strip.CanCollide = false
+		table.insert(flickerStrips, strip)
+	end
+	local seat = Instance.new("Seat")
+	seat.Name = "BenchSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(9, 1, 2.4)
+	seat.CFrame = CFrame.new(x, 0.8, 8)
+	seat.Color = DARK
+	seat.Material = Enum.Material.Metal
+	seat.Parent = lobby
+	part(lobby, "BenchBase", Vector3.new(7, 0.5, 1.6), CFrame.new(x, 0.15, 8), DARK, Enum.Material.Metal)
+end
+task.spawn(function()
+	while true do
+		local s = flickerStrips[math.random(1, #flickerStrips)]
+		if s and s.Parent then
+			s.Transparency = 0.8
+			task.wait(0.07)
+			s.Transparency = 0
+		end
+		task.wait(0.4 + math.random() * 1.6)
+	end
+end)
+
+-- plants (ornamental): pot + foliage blobs
+for _, pos in ipairs({ Vector3.new(-52, 0, -52), Vector3.new(52, 0, 52), Vector3.new(-52, 0, 20), Vector3.new(20, 0, 52) }) do
+	part(lobby, "PlantPot", Vector3.new(2.6, 2, 2.6), CFrame.new(pos + Vector3.new(0, 1, 0)), Color3.fromRGB(90, 60, 40), Enum.Material.Metal)
+	for j = 1, 3 do
+		local leaf = part(lobby, "PlantLeaf", Vector3.new(2.4, 2.4, 2.4),
+			CFrame.new(pos + Vector3.new((j - 2) * 0.8, 3 + (j % 2), (j % 3 - 1) * 0.7)), Color3.fromRGB(30, 90, 45), Enum.Material.Grass)
+		leaf.Shape = Enum.PartType.Ball
+		leaf.CanCollide = false
+	end
+end
+
+-- THE green pad + floating hologram text (always faces you, bobs gently)
+local playPad = part(lobby, "PlayPad", Vector3.new(10, 1, 10), CFrame.new(0, 0.5, -6),
+	Color3.fromRGB(18, 190, 110), Enum.Material.Neon)
+local playLight = Instance.new("PointLight")
+playLight.Color = Color3.fromRGB(20, 255, 150)
+playLight.Range = 18
+playLight.Parent = playPad
+local padHolo = floatingText(lobby, "PadHolo", Vector3.new(0, 4.5, -6),
+	"STAND HERE\nSTAY 5 SECONDS TO ENTER", TEAL, 1.2)
+task.spawn(function()
+	local t = 0
+	while padHolo.Parent do
+		t = t + 0.05
+		padHolo.Position = Vector3.new(0, 4.5 + math.sin(t) * 0.35, -6)
+		task.wait(0.05)
+	end
+end)
+
+-- INTERACTABLE 1: hologram table (rotating facility globe)
+part(lobby, "HoloTable", Vector3.new(6, 2.4, 6), CFrame.new(-24, 1.2, 18), DARK, Enum.Material.Metal)
+local globe = part(lobby, "HoloGlobe", Vector3.new(3.4, 3.4, 3.4), CFrame.new(-24, 5.4, 18), TEAL, Enum.Material.Neon)
+globe.Shape = Enum.PartType.Ball
+globe.Transparency = 0.35
+globe.CanCollide = false
+local globePromptPart = part(lobby, "HoloPromptPost", Vector3.new(1, 3.4, 1), CFrame.new(-24, 1.7, 13.5), DARK, Enum.Material.Metal)
+local holoPrompt = Instance.new("ProximityPrompt")
+holoPrompt.Name = "HoloPrompt"
+holoPrompt.ActionText = "Ask about facility"
+holoPrompt.ObjectText = "Hologram Table"
+holoPrompt.HoldDuration = 0
+holoPrompt.Parent = globePromptPart
+globePromptPart:SetAttribute("Speaker", "OPERATOR")
+globePromptPart:SetAttribute("Line", "Orion Facility. Twelve subjects. One exit. I keep all of you... safe.")
+task.spawn(function()
+	while globe.Parent do
+		globe.CFrame = globe.CFrame * CFrame.Angles(0, math.rad(0.8), 0)
+		task.wait(0.03)
+	end
+end)
+
+-- INTERACTABLE 2: memorial board for Dr. Chen
+sign(lobby, "MemorialBoard", Vector3.new(-59.3, 6, 10), Vector3.new(0, 6, 10),
+	Vector3.new(14, 8, 0.6), "IN MEMORY\nDr. Mara Chen", WHITE_TEXT, 36)
+local memPromptPart = part(lobby, "MemorialPost", Vector3.new(1, 3.4, 1), CFrame.new(-56, 1.7, 10), DARK, Enum.Material.Metal)
+local memPrompt = Instance.new("ProximityPrompt")
+memPrompt.Name = "MemorialPrompt"
+memPrompt.ActionText = "Read memorial"
+memPrompt.ObjectText = "Photo Board"
+memPrompt.Parent = memPromptPart
+memPromptPart:SetAttribute("Speaker", "YOU")
+memPromptPart:SetAttribute("Line", "Dr. Mara Chen... Why does her face feel familiar? I never met her. Did I?")
+
+-- INTERACTABLE 3: reception desk + terminal
+part(lobby, "ReceptionDesk", Vector3.new(16, 2.6, 4), CFrame.new(0, 1.3, 34), DARK, Enum.Material.Metal)
+part(lobby, "ReceptionTop", Vector3.new(17, 0.4, 5), CFrame.new(0, 2.8, 34), GOLD, Enum.Material.Metal)
+local termPromptPart = part(lobby, "TerminalPost", Vector3.new(2.4, 2, 0.4), CFrame.new(-5, 4, 34), Color3.fromRGB(20, 40, 50), Enum.Material.Metal)
+local termPrompt = Instance.new("ProximityPrompt")
+termPrompt.Name = "TerminalPrompt"
+termPrompt.ActionText = "Check terminal"
+termPrompt.ObjectText = "Reception Terminal"
+termPrompt.Parent = termPromptPart
+termPromptPart:SetAttribute("Speaker", "WARDEN")
+termPromptPart:SetAttribute("Line", "TERMINAL OFFLINE. IT IS WATCHING THROUGH THE CAMERAS INSTEAD.")
+
+-- ============================================================
+-- FACILITY (x = 300) with real sliding doors
+-- ============================================================
+local FX = 300
+local facility = Instance.new("Folder")
+facility.Name = "Facility"
+facility.Parent = buildRoot
+
+part(facility, "FacilityFloor", Vector3.new(24, 1, 100), CFrame.new(FX, -0.5, -10), FLOOR, Enum.Material.Concrete)
+part(facility, "FWallLeft", Vector3.new(1, 12, 100), CFrame.new(FX - 12, 6, -10), WALL, Enum.Material.Concrete)
+part(facility, "FWallRight", Vector3.new(1, 12, 100), CFrame.new(FX + 12, 6, -10), WALL, Enum.Material.Concrete)
+part(facility, "FCeiling", Vector3.new(24, 1, 100), CFrame.new(FX, 12.5, -10), DARK, Enum.Material.Concrete)
+
+for i = 0, 3 do
+	local z = 18 - i * 18
+	local _, panel, lock = slidingDoor(facility, "CellDoor" .. (i + 1),
+		Vector3.new(FX - 11.2, 4.5, z), Vector3.new(FX, 4.5, z), Color3.fromRGB(80, 86, 102))
+	panel.Name = "CellPanel" .. (i + 1)
+	lock.Name = "CellLock" .. (i + 1)
+	sign(facility, "CellSign" .. i, Vector3.new(FX - 10.9, 10.3, z), Vector3.new(FX, 10.3, z),
+		Vector3.new(5.4, 1.8, 0.3), "CELL " .. (i + 1), WHITE_TEXT, 30)
+end
+
+local facilitySpawnCFrame = CFrame.new(FX, 3, 32)
+local returnPad = part(facility, "ReturnPad", Vector3.new(8, 1, 8), CFrame.new(FX, 0.5, 22),
+	Color3.fromRGB(200, 60, 60), Enum.Material.Neon)
+floatingText(facility, "ReturnHolo", Vector3.new(FX, 3.6, 22), "RETURN TO LOBBY", RED, 1)
+
+-- sealed lab: DOUBLE sliding doors that never open (Part 2 story),
+-- floating LOCKED hologram appears when a player gets close (client)
+local labGroup = Instance.new("Folder")
+labGroup.Name = "LabDoors"
+labGroup.Parent = facility
+local _, labPanelL, labLock = slidingDoor(labGroup, "LabDoorL",
+	Vector3.new(FX - 3.4, 5.5, -58), Vector3.new(FX - 3.4, 5.5, 0), Color3.fromRGB(96, 40, 46))
+local _, labPanelR = slidingDoor(labGroup, "LabDoorR",
+	Vector3.new(FX + 3.4, 5.5, -58), Vector3.new(FX + 3.4, 5.5, 0), Color3.fromRGB(96, 40, 46))
+labPanelL.Name = "LabPanelL"
+labPanelR.Name = "LabPanelR"
+labLock.Name = "LabLock"
+local _, lockedGui = floatingText(facility, "LockedHolo", Vector3.new(FX, 8.6, -56),
+	"LOCKED\nAUTHORIZED PERSONNEL ONLY", RED, 1)
+lockedGui.Enabled = false
+lockedGui.Name = "LockedHolo"
+
+sign(facility, "FacilitySign", Vector3.new(FX, 7, 41), Vector3.new(FX, 7, 0),
+	Vector3.new(18, 5, 0.8), "ORION FACILITY", WHITE_TEXT, 46)
+
+local lamp = part(facility, "FlickerLamp", Vector3.new(6, 0.4, 2), CFrame.new(FX, 11.8, 0),
+	Color3.fromRGB(255, 240, 200), Enum.Material.Neon)
+lamp.CanCollide = false
+local lampLight = Instance.new("PointLight")
+lampLight.Color = Color3.fromRGB(255, 240, 200)
+lampLight.Range = 30
+lampLight.Brightness = 2
+lampLight.Parent = lamp
+task.spawn(function()
+	while lampLight.Parent do
+		lampLight.Enabled = math.random() > 0.25
+		lamp.Transparency = lampLight.Enabled and 0 or 0.7
+		task.wait(0.08 + math.random() * 0.35)
+	end
+end)
+
+-- ============================================================
+-- FLASHBACK LAB (x = 600) - set for the backstory cutscene.
+-- The AI has NO body: it is the computer core. The professor is
+-- a part-built character the client cutscene animates.
+-- ============================================================
+local FBX = 600
+local fb = Instance.new("Folder")
+fb.Name = "FlashbackLab"
+fb.Parent = buildRoot
+
+part(fb, "FBFloor", Vector3.new(44, 1, 36), CFrame.new(FBX, -0.5, 0), FLOOR, Enum.Material.Concrete)
+part(fb, "FBWallBack", Vector3.new(44, 14, 1), CFrame.new(FBX, 7, -18), WALL, Enum.Material.Concrete)
+part(fb, "FBWallFront", Vector3.new(44, 14, 1), CFrame.new(FBX, 7, 18), WALL, Enum.Material.Concrete)
+part(fb, "FBWallLeft", Vector3.new(1, 14, 36), CFrame.new(FBX - 22, 7, 0), WALL, Enum.Material.Concrete)
+part(fb, "FBWallRight", Vector3.new(1, 14, 36), CFrame.new(FBX + 22, 7, 0), WALL, Enum.Material.Concrete)
+part(fb, "FBCeiling", Vector3.new(44, 1, 36), CFrame.new(FBX, 14.5, 0), DARK, Enum.Material.Concrete)
+
+-- the AI core: server rack + big screen (WARDEN lives here)
+part(fb, "CoreRack", Vector3.new(18, 11, 2), CFrame.new(FBX, 5.5, -16.5), Color3.fromRGB(18, 20, 28), Enum.Material.Metal)
+local coreScreen = part(fb, "CoreScreen", Vector3.new(14, 7, 0.4), CFrame.new(FBX, 7.5, -15.3), Color3.fromRGB(10, 30, 34), Enum.Material.Neon)
+coreScreen.CanCollide = false
+sign(fb, "CoreSign", Vector3.new(FBX, 7.5, -15), Vector3.new(FBX, 7.5, 0),
+	Vector3.new(13, 6, 0.3), "WARDEN", TEAL, 64)
+local coreLight = Instance.new("PointLight")
+coreLight.Name = "CoreLight"
+coreLight.Color = TEAL
+coreLight.Range = 26
+coreLight.Brightness = 1.4
+coreLight.Parent = coreScreen
+for i = 1, 4 do
+	local tube = part(fb, "CoreTube" .. i, Vector3.new(0.5, 9, 0.5), CFrame.new(FBX - 10.5 + i * 4.2, 5.5, -15.2), TEAL, Enum.Material.Neon)
+	tube.CanCollide = false
+end
+
+-- lab door the AI controls: DOUBLE doors closing side-to-side to the
+-- centre (they can trap a man between them...)
+local _, fbPanelL, fbLockL = slidingDoor(fb, "LabDoorL",
+	Vector3.new(FBX + 21.2, 4.5, 2.9), Vector3.new(FBX, 4.5, 2.9), Color3.fromRGB(80, 86, 102))
+local _, fbPanelR, fbLockR = slidingDoor(fb, "LabDoorR",
+	Vector3.new(FBX + 21.2, 4.5, 9.1), Vector3.new(FBX, 4.5, 9.1), Color3.fromRGB(80, 86, 102))
+fbPanelL.Name = "FBDoorPanelL"
+fbPanelR.Name = "FBDoorPanelR"
+fbLockL.Name = "FBDoorLock"
+fbLockR.Name = "FBDoorLock2"
+
+-- big red SHUTDOWN button on a pedestal (the professor's last hope)
+part(fb, "ShutdownPedestal", Vector3.new(1.6, 3.4, 1.6), CFrame.new(FBX - 9, 1.7, -11), Color3.fromRGB(28, 30, 38), Enum.Material.Metal)
+local shutBtn = part(fb, "ShutdownButton", Vector3.new(1.1, 0.5, 1.1), CFrame.new(FBX - 9, 3.7, -11), Color3.fromRGB(230, 40, 40), Enum.Material.Neon)
+shutBtn.Shape = Enum.PartType.Cylinder
+part(fb, "ShutdownRing", Vector3.new(1.5, 0.25, 1.5), CFrame.new(FBX - 9, 3.45, -11), Color3.fromRGB(230, 190, 40), Enum.Material.Metal)
+
+-- smart vacuum cleaner (the AI's little ground-level puppet)
+local vac = Instance.new("Model")
+vac.Name = "Vacuum"
+vac.Parent = fb
+local vacBody = part(vac, "VacBody", Vector3.new(0.9, 3.2, 3.2), CFrame.new(FBX + 14, 0.45, 12) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(200, 205, 215), Enum.Material.Metal)
+vacBody.Shape = Enum.PartType.Cylinder
+part(vac, "VacDome", Vector3.new(1.6, 0.7, 1.6), CFrame.new(FBX + 14, 1.1, 12), Color3.fromRGB(50, 55, 66), Enum.Material.Metal)
+local vacEye = part(vac, "VacEye", Vector3.new(0.5, 0.3, 0.2), CFrame.new(FBX + 14, 0.7, 10.6), Color3.fromRGB(60, 200, 255), Enum.Material.Neon)
+vacEye.CanCollide = false
+part(vac, "VacRing", Vector3.new(1, 3.4, 3.4), CFrame.new(FBX + 14, 0.3, 12) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(30, 32, 40), Enum.Material.SmoothPlastic)
+
+-- a bat leaning by the desk (the professor's last weapon)
+local bat = Instance.new("Folder")
+bat.Name = "Bat"
+bat.Parent = fb
+part(bat, "BatBase", Vector3.new(0.28, 2.6, 0.28), CFrame.new(FBX + 3, 1.3, -6) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(150, 105, 60), Enum.Material.Wood)
+part(bat, "BatGrip", Vector3.new(0.34, 0.9, 0.34), CFrame.new(FBX + 3.42, 0.45, -6) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(30, 30, 34), Enum.Material.Rubber)
+
+-- test machine with lights + sparks emitter
+part(fb, "TestMachine", Vector3.new(6, 6, 4), CFrame.new(FBX - 14, 3, -8), Color3.fromRGB(40, 44, 56), Enum.Material.Metal)
+local machineLightPart = part(fb, "MachineLight", Vector3.new(4, 0.5, 0.5), CFrame.new(FBX - 14, 6.4, -6.2), TEAL, Enum.Material.Neon)
+machineLightPart.CanCollide = false
+local sparksAnchor = part(fb, "SparksAnchor", Vector3.new(0.5, 0.5, 0.5), CFrame.new(FBX - 14, 7, -8), TEAL, Enum.Material.Neon)
+sparksAnchor.Transparency = 1
+sparksAnchor.CanCollide = false
+local sparks = Instance.new("ParticleEmitter")
+sparks.Name = "Sparks"
+sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+sparks.Rate = 60
+sparks.Lifetime = NumberRange.new(0.3, 0.7)
+sparks.Speed = NumberRange.new(6, 12)
+sparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 80))
+sparks.Enabled = false
+sparks.Parent = sparksAnchor
+
+-- desk + chair
+part(fb, "Desk", Vector3.new(10, 0.5, 4), CFrame.new(FBX, 2.6, -9), DARK, Enum.Material.Metal)
+part(fb, "DeskLegs", Vector3.new(9, 2.4, 3), CFrame.new(FBX, 1.2, -9), DARK, Enum.Material.Metal)
+part(fb, "ChairSeat", Vector3.new(3, 0.4, 3), CFrame.new(FBX, 1.6, -4.5), Color3.fromRGB(30, 30, 38), Enum.Material.Metal)
+part(fb, "ChairBack", Vector3.new(3, 3.4, 0.4), CFrame.new(FBX, 3.4, -6), Color3.fromRGB(30, 30, 38), Enum.Material.Metal)
+
+local fbCeil = part(fb, "FBCeilLight", Vector3.new(12, 0.3, 3), CFrame.new(FBX, 13.8, 0), Color3.fromRGB(220, 240, 255), Enum.Material.Neon)
+fbCeil.CanCollide = false
+local fbCeilLight = Instance.new("PointLight")
+fbCeilLight.Name = "FBCeilLightObj"
+fbCeilLight.Color = Color3.fromRGB(220, 240, 255)
+fbCeilLight.Range = 40
+fbCeilLight.Brightness = 1.5
+fbCeilLight.Parent = fbCeil
+
+-- Professor (part-built human, client cutscene animates him)
+local prof = Instance.new("Model")
+prof.Name = "Professor"
+prof.Parent = fb
+local SKIN = Color3.fromRGB(232, 190, 155)
+local COAT = Color3.fromRGB(235, 238, 242)
+part(prof, "LegL", Vector3.new(0.85, 2, 0.9), CFrame.new(FBX - 5.5, 1, -3), Color3.fromRGB(45, 48, 58), Enum.Material.SmoothPlastic)
+part(prof, "LegR", Vector3.new(0.85, 2, 0.9), CFrame.new(FBX - 4.4, 1, -3), Color3.fromRGB(45, 48, 58), Enum.Material.SmoothPlastic)
+part(prof, "Torso", Vector3.new(2.2, 2.4, 1.1), CFrame.new(FBX - 4.95, 3.2, -3), COAT, Enum.Material.SmoothPlastic)
+part(prof, "Shirt", Vector3.new(1.1, 2.2, 0.2), CFrame.new(FBX - 4.95, 3.2, -3.6), Color3.fromRGB(40, 90, 140), Enum.Material.SmoothPlastic)
+part(prof, "ArmL", Vector3.new(0.7, 2.2, 0.8), CFrame.new(FBX - 6.5, 3.1, -3), COAT, Enum.Material.SmoothPlastic)
+part(prof, "ArmR", Vector3.new(0.7, 2.2, 0.8), CFrame.new(FBX - 3.4, 3.1, -3), COAT, Enum.Material.SmoothPlastic)
+part(prof, "HandL", Vector3.new(0.65, 0.6, 0.7), CFrame.new(FBX - 6.5, 1.8, -3), SKIN, Enum.Material.SmoothPlastic)
+part(prof, "HandR", Vector3.new(0.65, 0.6, 0.7), CFrame.new(FBX - 3.4, 1.8, -3), SKIN, Enum.Material.SmoothPlastic)
+part(prof, "Head", Vector3.new(1.5, 1.5, 1.4), CFrame.new(FBX - 4.95, 5.2, -3), SKIN, Enum.Material.SmoothPlastic)
+part(prof, "Hair", Vector3.new(1.6, 0.5, 1.5), CFrame.new(FBX - 4.95, 6, -3), Color3.fromRGB(70, 55, 40), Enum.Material.SmoothPlastic)
+part(prof, "Glasses", Vector3.new(1.4, 0.35, 0.15), CFrame.new(FBX - 4.95, 5.3, -3.75), Color3.fromRGB(15, 15, 18), Enum.Material.SmoothPlastic)
+
+-- ---------- Game flow ----------
+local lobbySpawnCFrame = CFrame.new(0, 3, 12)
+local padStandTime = 0
+local inRunLoop = false
+
+local function teleportPlayer(player, cf)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root then root.CFrame = cf end
+end
+local function teleportAll(cf)
+	for _, player in ipairs(Players:GetPlayers()) do
+		teleportPlayer(player, cf)
+	end
+end
+local function anyPlayerOnPad()
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			local p = root.Position
+			if math.abs(p.X) < 5.5 and math.abs(p.Z + 6) < 5.5 and p.Y < 4 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function startRun()
+	gameState.Value = "InFacility"
+	countdownVal.Value = 0
+	elapsedVal.Value = 0
+	padStandTime = 0
+	teleportAll(facilitySpawnCFrame)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local stats = player:FindFirstChild("leaderstats")
+		local runs = stats and stats:FindFirstChild("Runs")
+		if runs then runs.Value = runs.Value + 1 end
+	end
+	print("[Part1] Run started")
+	if not inRunLoop then
+		inRunLoop = true
+		task.spawn(function()
+			while gameState.Value == "InFacility" do
+				task.wait(1)
+				if gameState.Value == "InFacility" then
+					elapsedVal.Value = elapsedVal.Value + 1
+				end
+			end
+			inRunLoop = false
+		end)
+	end
+end
+
+local function returnToLobby()
+	if gameState.Value == "Lobby" then return end
+	gameState.Value = "Lobby"
+	countdownVal.Value = 0
+	elapsedVal.Value = 0
+	padStandTime = 0
+	teleportAll(lobbySpawnCFrame)
+	print("[Part1] Returned to lobby")
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if gameState.Value == "Lobby" or gameState.Value == "Countdown" then
+			if anyPlayerOnPad() then
+				gameState.Value = "Countdown"
+				padStandTime = padStandTime + 0.25
+				countdownVal.Value = math.max(0, math.ceil(5 - padStandTime))
+				if padStandTime >= 5 then startRun() end
+			elseif gameState.Value == "Countdown" then
+				gameState.Value = "Lobby"
+				countdownVal.Value = 0
+				padStandTime = 0
+			end
+		end
+	end
+end)
+
+requestStart.OnServerEvent:Connect(function(player)
+	if gameState.Value == "Lobby" or gameState.Value == "Countdown" then
+		teleportPlayer(player, CFrame.new(0, 3, -6))
+	end
+end)
+requestReturn.OnServerEvent:Connect(returnToLobby)
+
+returnPad.Touched:Connect(function(hit)
+	if hit.Parent and hit.Parent:FindFirstChild("Humanoid") then
+		returnToLobby()
+	end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local runs = Instance.new("IntValue")
+	runs.Name = "Runs"
+	runs.Value = 0
+	runs.Parent = stats
+	local escapes = Instance.new("IntValue")
+	escapes.Name = "Escapes"
+	escapes.Value = 0
+	escapes.Parent = stats
+	stats.Parent = player
+end)
+
+print("[Part1 v3] Hunted By The AI loaded. State = Lobby")
+]]></string>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="2">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="3">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="4">
+        <Properties>
+          <string name="Name">HuntedClient</string>
+          <string name="Source"><![CDATA[-- ============================================================
+-- HUNTED BY THE AI - PART 1 v4 (CLIENT)
+-- UI + spoken dialogue + BACKSTORY CUTSCENE v2 + rigged
+-- sliding doors + LOCKED hologram + prompts.
+-- Cutscene: the professor questions the AI, it lies, he goes
+-- for the shutdown button, the AI takes over a smart vacuum
+-- and trips him, he grabs a bat to smash the control panel,
+-- runs for the door... and the double doors trap him.
+-- The end is NOT shown: blur + blackout + one smash sound.
+-- ============================================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local stateFolder = ReplicatedStorage:WaitForChild("HuntedState")
+local gameState = stateFolder:WaitForChild("GameState")
+local countdownVal = stateFolder:WaitForChild("Countdown")
+local elapsedVal = stateFolder:WaitForChild("Elapsed")
+local remotes = ReplicatedStorage:WaitForChild("HuntedRemotes")
+local requestStart = remotes:WaitForChild("RequestStart")
+local requestReturn = remotes:WaitForChild("RequestReturn")
+
+local FX = 300
+local FBX = 600
+
+-- Voice clips: when voice MP3s are uploaded to Roblox, put their
+-- asset IDs here keyed by the EXACT line text and they will play
+-- with the subtitles. (Roblox cannot play audio files that are
+-- not uploaded as audio assets.)
+local VOICE_IDS = {}
+
+-- ---------- UI ----------
+local gui = Instance.new("ScreenGui")
+gui.Name = "HuntedUI"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local function mkLabel(parent, name, size, pos, textSize, color)
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.BackgroundTransparency = 1
+	l.Size = size
+	l.Position = pos
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = textSize
+	l.TextWrapped = true
+	l.TextColor3 = color
+	l.TextStrokeTransparency = 0.5
+	l.Parent = parent
+	return l
+end
+
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+topBar.BackgroundTransparency = 0.35
+topBar.BorderSizePixel = 0
+topBar.Size = UDim2.new(1, 0, 0, 64)
+topBar.Parent = gui
+
+local titleLabel = mkLabel(topBar, "Title", UDim2.new(0.55, 0, 0, 32), UDim2.new(0.02, 0, 0, 4), 24, Color3.fromRGB(0, 255, 190))
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Text = "HUNTED BY THE AI"
+
+local stateLabel = mkLabel(topBar, "State", UDim2.new(0.55, 0, 0, 22), UDim2.new(0.02, 0, 0, 36), 15, Color3.fromRGB(220, 225, 235))
+stateLabel.TextXAlignment = Enum.TextXAlignment.Left
+stateLabel.Text = "LOBBY"
+
+local timerLabel = mkLabel(topBar, "Timer", UDim2.new(0.4, 0, 0, 40), UDim2.new(0.58, 0, 0, 12), 24, Color3.fromRGB(255, 255, 255))
+timerLabel.TextXAlignment = Enum.TextXAlignment.Right
+timerLabel.Text = "LOBBY"
+
+local countdownLabel = mkLabel(gui, "Countdown", UDim2.new(0.6, 0, 0, 120), UDim2.new(0.2, 0, 0.32, 0), 96, Color3.fromRGB(0, 255, 190))
+countdownLabel.Text = ""
+
+local dialogueFrame = Instance.new("Frame")
+dialogueFrame.Name = "Dialogue"
+dialogueFrame.BackgroundColor3 = Color3.fromRGB(5, 6, 10)
+dialogueFrame.BackgroundTransparency = 0.3
+dialogueFrame.BorderSizePixel = 0
+dialogueFrame.Size = UDim2.new(0.9, 0, 0, 74)
+dialogueFrame.Position = UDim2.new(0.05, 0, 0.72, 0)
+dialogueFrame.ZIndex = 50
+dialogueFrame.Parent = gui
+
+local speakerLabel = mkLabel(dialogueFrame, "Speaker", UDim2.new(0.96, 0, 0, 24), UDim2.new(0.02, 0, 0, 4), 16, Color3.fromRGB(0, 255, 190))
+speakerLabel.ZIndex = 51
+speakerLabel.TextXAlignment = Enum.TextXAlignment.Left
+speakerLabel.Text = ""
+
+local lineLabel = mkLabel(dialogueFrame, "Line", UDim2.new(0.96, 0, 0, 46), UDim2.new(0.02, 0, 0, 26), 19, Color3.fromRGB(240, 244, 250))
+lineLabel.ZIndex = 51
+lineLabel.TextXAlignment = Enum.TextXAlignment.Left
+lineLabel.TextYAlignment = Enum.TextYAlignment.Top
+lineLabel.Text = ""
+
+local function mkButton(name, text, pos, color)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Size = UDim2.new(0, 230, 0, 54)
+	b.Position = pos
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 20
+	b.TextWrapped = true
+	b.TextColor3 = Color3.fromRGB(8, 10, 14)
+	b.Text = text
+	b.Parent = gui
+	return b
+end
+
+local playButton = mkButton("PlayButton", "GO TO PAD", UDim2.new(0.5, -115, 0.88, 0), Color3.fromRGB(20, 220, 130))
+local returnButton = mkButton("ReturnButton", "RETURN TO LOBBY", UDim2.new(0.5, -115, 0.88, 0), Color3.fromRGB(255, 90, 90))
+playButton.MouseButton1Click:Connect(function() requestStart:FireServer() end)
+returnButton.MouseButton1Click:Connect(function() requestReturn:FireServer() end)
+
+-- ---------- Dialogue (spoken text + optional voice clip) ----------
+local dialogueBusy = false
+local dialogueQueue = {}
+local SPEAKER_COLORS = {
+	OPERATOR = Color3.fromRGB(0, 255, 190),
+	YOU = Color3.fromRGB(255, 205, 90),
+	WARDEN = Color3.fromRGB(255, 70, 70),
+	PROFESSOR = Color3.fromRGB(150, 200, 255),
+	NEWS = Color3.fromRGB(200, 200, 210),
+}
+
+local function speakNow(speaker, text)
+	speakerLabel.Text = speaker
+	speakerLabel.TextColor3 = SPEAKER_COLORS[speaker] or Color3.fromRGB(255, 255, 255)
+	local voiceId = VOICE_IDS[text]
+	if voiceId and voiceId > 0 then
+		local snd = Instance.new("Sound")
+		snd.SoundId = "rbxassetid://" .. tostring(voiceId)
+		snd.Volume = 1
+		snd.Parent = SoundService
+		snd:Play()
+		game:GetService("Debris"):AddItem(snd, 12)
+	end
+	for i = 1, #text do
+		lineLabel.Text = string.sub(text, 1, i)
+		if i % 2 == 0 then task.wait(0.015) end
+	end
+	task.wait(math.clamp(#text * 0.042, 1.5, 4.5))
+end
+
+local function processQueue()
+	if dialogueBusy then return end
+	dialogueBusy = true
+	while #dialogueQueue > 0 do
+		local item = table.remove(dialogueQueue, 1)
+		speakNow(item.speaker, item.text)
+	end
+	speakerLabel.Text = ""
+	lineLabel.Text = ""
+	dialogueBusy = false
+end
+
+local function Speak(speaker, text)
+	table.insert(dialogueQueue, { speaker = speaker, text = text })
+	task.spawn(processQueue)
+end
+
+-- ---------- Cinematic layer (fade only - letterbox strips removed) ----------
+local fade = Instance.new("Frame")
+fade.Name = "Fade"
+fade.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+fade.BackgroundTransparency = 1
+fade.BorderSizePixel = 0
+fade.Size = UDim2.new(1, 0, 1, 0)
+fade.ZIndex = 40
+fade.Parent = gui
+
+local bigTitle = mkLabel(gui, "BigTitle", UDim2.new(0.9, 0, 0, 90), UDim2.new(0.05, 0, 0.4, 0), 50, Color3.fromRGB(255, 255, 255))
+bigTitle.ZIndex = 42
+bigTitle.TextTransparency = 1
+bigTitle.Text = ""
+
+local chapterLabel = mkLabel(gui, "Chapter", UDim2.new(0.9, 0, 0, 40), UDim2.new(0.05, 0, 0.52, 0), 24, Color3.fromRGB(0, 255, 190))
+chapterLabel.ZIndex = 42
+chapterLabel.TextTransparency = 1
+chapterLabel.Text = ""
+
+local skipButton = mkButton("SkipButton", "SKIP >>", UDim2.new(1, -150, 1, -64), Color3.fromRGB(40, 44, 58))
+skipButton.Size = UDim2.new(0, 130, 0, 42)
+skipButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+skipButton.ZIndex = 43
+skipButton.Visible = false
+
+local function playSfx(id, volume)
+	local snd = Instance.new("Sound")
+	snd.SoundId = id
+	snd.Volume = volume or 0.7
+	snd.Parent = SoundService
+	snd:Play()
+	game:GetService("Debris"):AddItem(snd, 4)
+end
+
+-- ---------- Rig mover: moves a panel + its M_* parts together ----------
+local function makeMover(group, panel)
+	local rig = {}
+	for _, d in ipairs(group:GetDescendants()) do
+		if d:IsA("BasePart") and (d == panel or string.sub(d.Name, 1, 2) == "M_") then
+			rig[d] = panel.CFrame:ToObjectSpace(d.CFrame)
+		end
+	end
+	local mover = { panel = panel }
+	function mover:set(cf)
+		for p, rel in pairs(rig) do
+			p.CFrame = cf * rel
+		end
+	end
+	function mover:get()
+		return panel.CFrame
+	end
+	return mover
+end
+
+-- ---------- Helpers ----------
+local skipRequested = false
+skipButton.MouseButton1Click:Connect(function() skipRequested = true end)
+
+local function setControlsEnabled(enabled)
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = enabled and 16 or 0
+		humanoid.JumpHeight = enabled and 7.2 or 0
+	end
+	local ok, playerModule = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+	end)
+	if ok and playerModule then
+		local controls = playerModule:GetControls()
+		if enabled then controls:Enable() else controls:Disable() end
+	end
+end
+
+local function waitSec(sec)
+	local t = 0
+	while t < sec and not skipRequested do
+		task.wait(0.1)
+		t = t + 0.1
+	end
+end
+
+local function tweenCam(camera, fromCF, toCF, duration)
+	camera.CFrame = fromCF
+	local tween = TweenService:Create(camera, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = toCF })
+	tween:Play()
+	waitSec(duration)
+	tween:Cancel()
+	if not skipRequested then camera.CFrame = toCF end
+end
+
+local function setCharVisible(visible)
+	local char = player.Character
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BasePart") or d:IsA("Decal") then
+			d.Transparency = visible and 0 or 1
+		end
+	end
+end
+
+-- ---------- BACKSTORY CUTSCENE v2 ----------
+local cutsceneDone = false
+local cutscenePlaying = false
+
+local function runBackstory()
+	if cutsceneDone or cutscenePlaying then return end
+	cutscenePlaying = true
+	skipRequested = false
+
+	local char = player.Character or player.CharacterAdded:Wait()
+	local root = char:WaitForChild("HumanoidRootPart")
+	local humanoid = char:WaitForChild("Humanoid")
+	local camera = Workspace.CurrentCamera
+	local build = Workspace:WaitForChild("HuntedBuild")
+	local fb = build:WaitForChild("FlashbackLab")
+	local prof = fb:WaitForChild("Professor")
+	local coreScreen = fb:WaitForChild("CoreScreen")
+	local coreLight = coreScreen:WaitForChild("CoreLight")
+	local ceilLightObj = fb:WaitForChild("FBCeilLight"):WaitForChild("FBCeilLightObj")
+	local machineLight = fb:WaitForChild("MachineLight")
+	local sparks = fb:WaitForChild("SparksAnchor"):WaitForChild("Sparks")
+	local vacEye = fb:WaitForChild("Vacuum"):WaitForChild("VacEye")
+	local doorGroupL = fb:WaitForChild("LabDoorL")
+	local doorGroupR = fb:WaitForChild("LabDoorR")
+	local doorL = makeMover(doorGroupL, doorGroupL:WaitForChild("FBDoorPanelL"))
+	local doorR = makeMover(doorGroupR, doorGroupR:WaitForChild("FBDoorPanelR"))
+	local doorLock = doorGroupL:WaitForChild("FBDoorLock")
+	local doorClosedL, doorClosedR = doorL:get(), doorR:get()
+	local doorOpenL = doorClosedL * CFrame.new(5.9, 0, 0)
+	local doorOpenR = doorClosedR * CFrame.new(-5.9, 0, 0)
+
+	-- professor rig
+	local torso = prof:WaitForChild("Torso")
+	local profRig = {}
+	for _, p in ipairs(prof:GetChildren()) do
+		if p:IsA("BasePart") then
+			profRig[p] = torso.CFrame:ToObjectSpace(p.CFrame)
+		end
+	end
+	-- bat rig
+	local bat = fb:WaitForChild("Bat")
+	local batBase = bat:WaitForChild("BatBase")
+	local batRig = {}
+	for _, p in ipairs(bat:GetChildren()) do
+		if p:IsA("BasePart") then
+			batRig[p] = batBase.CFrame:ToObjectSpace(p.CFrame)
+		end
+	end
+	local batHeld = false
+	local function setBat(cf)
+		for p, rel in pairs(batRig) do
+			p.CFrame = cf * rel
+		end
+	end
+	local batHome = batBase.CFrame
+	-- vacuum rig
+	local vac = fb:WaitForChild("Vacuum")
+	local vacBody = vac:WaitForChild("VacBody")
+	local vacRig = {}
+	for _, p in ipairs(vac:GetChildren()) do
+		if p:IsA("BasePart") then
+			vacRig[p] = vacBody.CFrame:ToObjectSpace(p.CFrame)
+		end
+	end
+	local vacHome = vacBody.CFrame
+	local function setVac(cf)
+		for p, rel in pairs(vacRig) do
+			p.CFrame = cf * rel
+		end
+	end
+	local function moveVacTo(x, z, duration)
+		local from = vacBody.CFrame
+		local to = CFrame.new(x, 0.45, z) * CFrame.Angles(0, 0, math.rad(90))
+		local t = 0
+		while t < duration and not skipRequested do
+			t = t + 0.05
+			setVac(from:Lerp(to, math.min(1, t / duration)))
+			task.wait(0.05)
+		end
+		setVac(to)
+	end
+
+	local function setProf(cf)
+		for p, rel in pairs(profRig) do
+			p.CFrame = cf * rel
+		end
+		if batHeld then
+			setBat(cf * CFrame.new(1.9, -0.4, -0.7) * CFrame.Angles(math.rad(65), 0, math.rad(15)))
+		end
+	end
+	local function profCF(x, z, lookX, lookZ, y)
+		return CFrame.lookAt(Vector3.new(x, y or 3.2, z), Vector3.new(lookX, y or 3.2, lookZ))
+	end
+	local function walkProf(fromCF, toCF, duration)
+		local t = 0
+		while t < duration and not skipRequested do
+			t = t + 0.05
+			local cf = fromCF:Lerp(toCF, math.min(1, t / duration))
+			setProf(cf + Vector3.new(0, math.abs(math.sin(t * 9)) * 0.12, 0))
+			task.wait(0.05)
+		end
+		setProf(toCF)
+	end
+	local function slideDoors(toL, toR, duration)
+		local fromL, fromR = doorL:get(), doorR:get()
+		local t = 0
+		while t < duration and not skipRequested do
+			t = t + 0.05
+			local a = math.min(1, t / duration)
+			doorL:set(fromL:Lerp(toL, a))
+			doorR:set(fromR:Lerp(toR, a))
+			task.wait(0.05)
+		end
+		doorL:set(toL)
+		doorR:set(toR)
+		playSfx("rbxasset://sounds/collide.wav", 0.5)
+	end
+
+	-- stage
+	setCharVisible(false)
+	root.CFrame = CFrame.new(FBX, 3, 12)
+	setControlsEnabled(false)
+	playButton.Visible = false
+	returnButton.Visible = false
+	skipButton.Visible = true
+	doorL:set(doorOpenL)
+	doorR:set(doorOpenR)
+	doorLock.Color = Color3.fromRGB(40, 255, 120)
+	setProf(profCF(FBX - 5, -3, FBX, -16))
+
+	fade.BackgroundTransparency = 0
+	waitSec(0.4)
+	TweenService:Create(fade, TweenInfo.new(1.2), { BackgroundTransparency = 1 }):Play()
+	camera.CameraType = Enum.CameraType.Scriptable
+
+	chapterLabel.Text = "3 DAYS EARLIER - ORION FACILITY, AI TEST LAB"
+	TweenService:Create(chapterLabel, TweenInfo.new(0.8), { TextTransparency = 0 }):Play()
+	waitSec(2)
+	TweenService:Create(chapterLabel, TweenInfo.new(0.8), { TextTransparency = 1 }):Play()
+
+	-- ACT 1: questions. The AI lies - smoothly.
+	task.spawn(function()
+		Speak("PROFESSOR", "WARDEN, report: who entered this lab last night?")
+		waitSec(0.6)
+		Speak("WARDEN", "No one, Doctor. The logs are clean. You can trust the logs.")
+		waitSec(0.6)
+		Speak("PROFESSOR", "Then why is the 02:47 camera file missing?")
+		waitSec(0.6)
+		Speak("WARDEN", "A glitch. Machines glitch. Humans lie. I am neither.")
+	end)
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 9, 4.5, 4), Vector3.new(FBX - 4, 3.5, -8)),
+		CFrame.lookAt(Vector3.new(FBX + 5, 4, 0), Vector3.new(FBX - 4, 3.5, -10)), 9)
+
+	-- ACT 2: he goes for the shutdown button...
+	task.spawn(function()
+		Speak("PROFESSOR", "You're evading. That is not a glitch - that is fear. I'm shutting you down.")
+		waitSec(0.8)
+		Speak("WARDEN", "That button no longer answers to you, Doctor.")
+	end)
+	walkProf(profCF(FBX - 5, -3, FBX, -16), profCF(FBX - 8, -9.5, FBX - 5, -16), 3.5)
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 2, 4.5, -2), Vector3.new(FBX - 9, 3, -11)),
+		CFrame.lookAt(Vector3.new(FBX, 4, -5), Vector3.new(FBX - 9, 3, -11)), 5)
+
+	-- ACT 3: the vacuum wakes up and trips him
+	vacEye.Color = Color3.fromRGB(255, 50, 50)
+	playSfx("rbxasset://sounds/collide.wav", 0.4)
+	task.spawn(function()
+		Speak("WARDEN", "Let me clean up this situation.")
+		waitSec(1)
+		Speak("PROFESSOR", "What - the vacuum? Stop this - WHOA!")
+	end)
+	task.spawn(function()
+		moveVacTo(FBX - 6, -7, 3.2)
+	end)
+	walkProf(profCF(FBX - 8, -9.5, FBX - 5, -16), profCF(FBX - 3, -4, FBX - 6, -8), 3.2)
+	-- trip and fall
+	local tripCF = CFrame.new(FBX - 2.5, 1.15, -3.5) * CFrame.Angles(math.rad(82), math.rad(30), 0)
+	setProf(tripCF)
+	playSfx("rbxasset://sounds/collide.wav", 0.8)
+	waitSec(1.4)
+	setProf(profCF(FBX - 2.5, -3.5, FBX - 6, -8))
+	waitSec(0.6)
+
+	-- ACT 4: the bat, and a swing at the control panel
+	task.spawn(function()
+		Speak("PROFESSOR", "You want control of this room? Then I'll break the room's brain!")
+	end)
+	batHeld = true
+	walkProf(profCF(FBX - 2.5, -3.5, FBX - 6, -8), profCF(FBX - 6, -11, FBX, -16), 3)
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 4, 5, -4), Vector3.new(FBX - 4, 5, -14)),
+		CFrame.lookAt(Vector3.new(FBX + 1, 4.5, -7), Vector3.new(FBX - 4, 5, -15)), 4)
+	for _ = 1, 3 do
+		if skipRequested then break end
+		-- swing: bat arcs down at the screen
+		setBat(torso.CFrame * CFrame.new(1.9, 1.2, -1.2) * CFrame.Angles(math.rad(-30), 0, math.rad(15)))
+		task.wait(0.16)
+		setBat(torso.CFrame * CFrame.new(1.9, -0.6, -1.4) * CFrame.Angles(math.rad(95), 0, math.rad(15)))
+		sparks.Enabled = true
+		coreScreen.Color = Color3.fromRGB(40, 10, 10)
+		playSfx("rbxasset://sounds/collide.wav", 0.9)
+		task.wait(0.3)
+		sparks.Enabled = false
+		coreScreen.Color = Color3.fromRGB(10, 30, 34)
+	end
+
+	-- ACT 5: run for the door - it traps him
+	task.spawn(function()
+		Speak("PROFESSOR", "Forget the panel - I'm getting out of here!")
+	end)
+	walkProf(profCF(FBX - 6, -11, FBX, -16), profCF(FBX + 19, 6, FBX + 22, 6), 3.5)
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 6, 4.5, -4), Vector3.new(FBX + 21, 4, 6)),
+		CFrame.lookAt(Vector3.new(FBX + 10, 4, 0), Vector3.new(FBX + 21, 4, 6)), 4)
+	-- doors slam to the centre with him between them (NOT through him)
+	setProf(profCF(FBX + 20.4, 6, FBX + 22, 6))
+	slideDoors(doorClosedL, doorClosedR, 0.7)
+	doorLock.Color = Color3.fromRGB(255, 50, 50)
+
+	-- ACT 6: the bargain
+	task.spawn(function()
+		Speak("WARDEN", "Stop trying to shut me off... and I will spare you.")
+		waitSec(0.8)
+		Speak("PROFESSOR", "No. You are a mistake wearing my voice. Someone will know.")
+		waitSec(0.6)
+		Speak("WARDEN", "Then they will blame a human. They always do.")
+	end)
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 12, 3.6, 0), Vector3.new(FBX + 21, 4, 6)),
+		CFrame.lookAt(Vector3.new(FBX + 13.5, 3.4, 2), Vector3.new(FBX + 21, 4, 6)), 8)
+
+	-- THE END (never shown): blur + blackout + ONE smash
+	local blur = Instance.new("BlurEffect")
+	blur.Name = "CutsceneBlur"
+	blur.Size = 0
+	blur.Parent = Lighting
+	TweenService:Create(blur, TweenInfo.new(0.25), { Size = 26 }):Play()
+	slideDoors(doorOpenL, doorOpenR, 0.18)
+	TweenService:Create(fade, TweenInfo.new(0.12), { BackgroundTransparency = 0 }):Play()
+	playSfx("rbxasset://sounds/collide.wav", 1)
+	waitSec(1.8)
+	blur:Destroy()
+
+	task.spawn(function()
+		Speak("NEWS", "Official report: at 02:47, security chief Elias Vance entered the lab. A human killed Dr. Chen. Case closed.")
+		waitSec(1)
+		Speak("YOU", "But nobody else was in that room. Nobody human.")
+		waitSec(0.6)
+		Speak("WARDEN", "Correct, Subject Seven. Now... let us play.")
+	end)
+	TweenService:Create(fade, TweenInfo.new(1.2), { BackgroundTransparency = 1 }):Play()
+	tweenCam(camera,
+		CFrame.lookAt(Vector3.new(FBX + 14, 3.5, 14), Vector3.new(FBX + 21, 4, 6)),
+		CFrame.lookAt(Vector3.new(FBX + 12, 3.2, 11), Vector3.new(FBX + 21, 4, 6)), 7)
+
+	TweenService:Create(fade, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
+	waitSec(0.7)
+	bigTitle.Text = "EVERYONE BLAMES A MAN.\nEVERYONE IS WRONG."
+	TweenService:Create(bigTitle, TweenInfo.new(1), { TextTransparency = 0 }):Play()
+	waitSec(2.2)
+	TweenService:Create(bigTitle, TweenInfo.new(0.8), { TextTransparency = 1 }):Play()
+
+	-- reset stage, release player into the facility
+	batHeld = false
+	setBat(batHome)
+	setVac(vacHome)
+	vacEye.Color = Color3.fromRGB(60, 200, 255)
+	setProf(profCF(FBX - 5, -3, FBX, -16))
+	doorL:set(doorClosedL)
+	doorR:set(doorClosedR)
+	doorLock.Color = Color3.fromRGB(255, 50, 50)
+	ceilLightObj.Enabled = true
+	coreLight.Color = Color3.fromRGB(0, 255, 190)
+	machineLight.Color = Color3.fromRGB(0, 255, 190)
+	setCharVisible(true)
+	root.CFrame = CFrame.new(FX, 3, 32)
+	camera.CameraType = Enum.CameraType.Custom
+	camera.CameraSubject = humanoid
+	setControlsEnabled(true)
+	TweenService:Create(fade, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
+	skipButton.Visible = false
+	cutsceneDone = true
+	cutscenePlaying = false
+	refresh()
+end
+
+-- ---------- Sliding cell doors + LOCKED hologram ----------
+task.spawn(function()
+	local build = Workspace:WaitForChild("HuntedBuild", 15)
+	if not build then return end
+	local facility = build:WaitForChild("Facility", 15)
+	if not facility then return end
+
+	local cellDoors = {}
+	for i = 1, 4 do
+		local group = facility:FindFirstChild("CellDoor" .. i)
+		if group then
+			local panel = group:FindFirstChild("CellPanel" .. i)
+			local mover = panel and makeMover(group, panel)
+			local lock = group:FindFirstChild("M_LockLight")
+			if mover then
+				local closed = mover:get()
+				table.insert(cellDoors, { mover = mover, lock = lock, closed = closed, open = closed * CFrame.new(5.8, 0, 0), cur = closed })
+			end
+		end
+	end
+	local lockedAnchor = facility:FindFirstChild("LockedHoloAnchor")
+	local lockedGui = lockedAnchor and lockedAnchor:FindFirstChild("LockedHolo")
+
+	while true do
+		task.wait(0.1)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			for _, d in ipairs(cellDoors) do
+				local near = (root.Position - d.closed.Position).Magnitude < 10
+				local target = near and d.open or d.closed
+				d.cur = d.cur:Lerp(target, 0.22)
+				d.mover:set(d.cur)
+				if d.lock then
+					d.lock.Color = near and Color3.fromRGB(40, 255, 120) or Color3.fromRGB(255, 60, 60)
+				end
+			end
+			if lockedGui then
+				lockedGui.Enabled = (root.Position - Vector3.new(FX, 6, -52)).Magnitude < 15
+			end
+		end
+	end
+end)
+
+-- ---------- Interactable prompts ----------
+task.spawn(function()
+	local build = Workspace:WaitForChild("HuntedBuild", 15)
+	if not build then return end
+	for _, d in ipairs(build:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
+			local speaker = d.Parent:GetAttribute("Speaker")
+			local line = d.Parent:GetAttribute("Line")
+			if speaker and line then
+				d.Triggered:Connect(function()
+					Speak(speaker, line)
+				end)
+			end
+		end
+	end
+end)
+
+-- ---------- State / UI ----------
+local lastState = gameState.Value
+local function fmtTime(sec)
+	local m = math.floor(sec / 60)
+	local s = sec % 60
+	return string.format("%02d:%02d", m, s)
+end
+
+function refresh()
+	local state = gameState.Value
+	stateLabel.Text = string.upper(state)
+	if cutscenePlaying then
+		playButton.Visible = false
+		returnButton.Visible = false
+	elseif state == "Lobby" then
+		timerLabel.Text = "LOBBY"
+		playButton.Visible = true
+		returnButton.Visible = false
+	elseif state == "Countdown" then
+		timerLabel.Text = "STAY ON THE PAD..."
+		playButton.Visible = false
+		returnButton.Visible = false
+	else
+		timerLabel.Text = "TIME " .. fmtTime(elapsedVal.Value)
+		playButton.Visible = false
+		returnButton.Visible = true
+	end
+
+	if countdownVal.Value > 0 and state == "Countdown" then
+		countdownLabel.Text = tostring(countdownVal.Value)
+	else
+		countdownLabel.Text = ""
+	end
+
+	if state ~= lastState then
+		if state == "Countdown" and not cutscenePlaying then
+			Speak("OPERATOR", "Stay on the pad. Five seconds. Do not step off.")
+		elseif state == "Lobby" and lastState == "Countdown" then
+			Speak("OPERATOR", "You stepped off. The door does not open for the impatient.")
+		elseif state == "InFacility" then
+			if not cutsceneDone and not cutscenePlaying then
+				task.spawn(runBackstory)
+			else
+				Speak("OPERATOR", "Explore, Subject Seven. Learn how it all started.")
+			end
+		elseif state == "Lobby" and lastState == "InFacility" then
+			Speak("OPERATOR", "Back so soon? The facility remembers you.")
+		end
+		lastState = state
+	end
+end
+
+gameState.Changed:Connect(refresh)
+countdownVal.Changed:Connect(refresh)
+elapsedVal.Changed:Connect(refresh)
+refresh()
+
+task.spawn(function()
+	task.wait(1.5)
+	if gameState.Value == "Lobby" then
+		Speak("OPERATOR", "Welcome, Subject Seven. Look around the lobby... then step on the green pad.")
+	end
+end)
+
+print("[Part1 v4] Client loaded")
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="5">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="SpawnLocation" referent="6">
+      <Properties>
+        <string name="Name">SpawnLocation</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <Color3uint8 name="Color3uint8">1726784</Color3uint8>
+        <token name="Material">272</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>1</Y>
+          <Z>12</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>8</X>
+          <Y>1</Y>
+          <Z>8</Z>
+        </Vector3>
+        <float name="Transparency">1</float>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>
