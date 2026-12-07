@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HUNTED — Web Studio</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+} }
+</script>
+</head>
+<body>
+<header id="ribbon">
+  <div class="logo">⬛ HUNTED <span>WEB STUDIO</span></div>
+  <div class="tools">
+    <button id="btnPlay" class="play">▶ Play</button>
+    <button id="btnCutscene">🎬 Backstory Cutscene</button>
+    <button id="btnLobby">Lobby</button>
+    <button id="btnFacility">Facility</button>
+    <button id="btnFlash">Flashback Lab</button>
+    <label class="chk"><input type="checkbox" id="chkVoice" checked> Voice</label>
+  </div>
+  <div class="hint">Play: WASD + mouse (click viewport to lock mouse) · Edit: drag to orbit</div>
+</header>
+
+<main>
+  <section id="viewportWrap">
+    <canvas id="viewport"></canvas>
+    <div id="hud" class="hidden">
+      <div id="hudTop"><span id="hudTitle">HUNTED BY THE AI</span><span id="hudState">LOBBY</span><span id="hudTimer">LOBBY</span></div>
+      <div id="hudCount"></div>
+      <div id="dialogue"><div id="speaker"></div><div id="line"></div></div>
+      <button id="btnSkip" class="hidden">SKIP &gt;&gt;</button>
+    </div>
+    <div id="fade"></div>
+    <div id="vignette"></div>
+  </section>
+
+  <aside id="side">
+    <div class="panel">
+      <h2>Explorer</h2>
+      <div id="explorer"></div>
+    </div>
+    <div class="panel">
+      <h2>Properties</h2>
+      <div id="props"><p class="muted">Click any object in the Explorer or the 3D view.</p></div>
+    </div>
+    <div class="panel grow">
+      <h2>Output</h2>
+      <div id="output"></div>
+    </div>
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
