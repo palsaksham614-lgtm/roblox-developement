@@ -46,16 +46,17 @@ local requestStart = getOrCreate("RemoteEvent", "RequestStart", remotes)
 local requestReturn = getOrCreate("RemoteEvent", "RequestReturn", remotes)
 
 -- ---------- Mood ----------
-Lighting.ClockTime = 0.15
-Lighting.Brightness = 1
-Lighting.Ambient = Color3.fromRGB(20, 22, 32)
-Lighting.FogColor = Color3.fromRGB(6, 8, 13)
-Lighting.FogStart = 35
-Lighting.FogEnd = 150
+Lighting.ClockTime = 0.4
+Lighting.Brightness = 2.2
+Lighting.Ambient = Color3.fromRGB(52, 56, 70)
+Lighting.OutdoorAmbient = Color3.fromRGB(70, 76, 92)
+Lighting.FogColor = Color3.fromRGB(10, 12, 18)
+Lighting.FogStart = 70
+Lighting.FogEnd = 260
 if not Lighting:FindFirstChild("HuntedAtmosphere") then
 	local a = Instance.new("Atmosphere")
 	a.Name = "HuntedAtmosphere"
-	a.Density = 0.5
+	a.Density = 0.32
 	a.Color = Color3.fromRGB(130, 150, 180)
 	a.Parent = Lighting
 end
@@ -212,6 +213,43 @@ part(lobby, "WallLeft", Vector3.new(1, wallH, 120), CFrame.new(-60, wallH / 2, 0
 part(lobby, "WallRight", Vector3.new(1, wallH, 120), CFrame.new(60, wallH / 2, 0), WALL, Enum.Material.Concrete)
 part(lobby, "Ceiling", Vector3.new(120, 1, 120), CFrame.new(0, wallH + 0.5, 0), DARK, Enum.Material.Concrete)
 
+-- better wall texture: wood wainscot band + fluted slat feature wall
+-- (back) + glowing window panels (front) so walls read as real surfaces
+for _, s in ipairs({ -1, 1 }) do
+	part(lobby, "WainscotFB", Vector3.new(120, 3, 0.4), CFrame.new(0, 1.5, s * 59.3), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+	part(lobby, "WainscotLR", Vector3.new(0.4, 3, 120), CFrame.new(s * 59.3, 1.5, 0), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+end
+for x = -56, 56, 3.2 do
+	local slat = part(lobby, "FluteSlat", Vector3.new(1.4, 22, 0.35), CFrame.new(x, 11, -59.35), Color3.fromRGB(112, 80, 50), Enum.Material.Wood)
+	slat.CanCollide = false
+end
+for i = -1.5, 1.5 do
+	local win = part(lobby, "WindowGlow", Vector3.new(18, 13, 0.3), CFrame.new(i * 28, 15, 59.35), Color3.fromRGB(170, 205, 235), Enum.Material.Glass)
+	win.Transparency = 0.25
+	win.CanCollide = false
+	part(lobby, "WindowFrameT", Vector3.new(19, 0.6, 0.5), CFrame.new(i * 28, 21.8, 59.3), DARK, Enum.Material.Metal)
+	part(lobby, "WindowFrameB", Vector3.new(19, 0.6, 0.5), CFrame.new(i * 28, 8.2, 59.3), DARK, Enum.Material.Metal)
+	local wl = Instance.new("PointLight")
+	wl.Color = Color3.fromRGB(190, 215, 245)
+	wl.Range = 46
+	wl.Brightness = 1.1
+	wl.Parent = win
+end
+-- strong ceiling lights so the lobby is clearly visible
+for ix = -1, 1 do
+	for iz = -1, 1 do
+		local fix = part(lobby, "LobbyLightFix", Vector3.new(1, 1, 1), CFrame.new(ix * 30, wallH - 2, iz * 30), DARK, Enum.Material.Metal)
+		fix.Transparency = 1
+		fix.CanCollide = false
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 238, 205)
+		pl.Range = 62
+		pl.Brightness = 1.5
+		pl.Shadows = true
+		pl.Parent = fix
+	end
+end
+
 -- ceiling light panels + hanging chandelier (ornaments)
 for ix = -1, 1 do
 	for iz = -1, 1 do
@@ -267,25 +305,65 @@ for _, pos in ipairs({ Vector3.new(-52, 2, 52), Vector3.new(52, 2, -52) }) do
 	smoke.Parent = sp
 end
 
-sign(lobby, "TitleSign", Vector3.new(0, 10.5, -59.3), Vector3.new(0, 10.5, 0),
+sign(lobby, "TitleSign", Vector3.new(0, 18.5, -59.2), Vector3.new(0, 18.5, 0),
 	Vector3.new(30, 7, 0.6), "HUNTED\nBY THE AI", TEAL, 64)
-sign(lobby, "TaglineSign", Vector3.new(0, 4.6, -59.3), Vector3.new(0, 4.6, 0),
-	Vector3.new(26, 3, 0.6), "THE GAME REMEMBERS HOW YOU RUN", Color3.fromRGB(255, 120, 120), 30)
+sign(lobby, "TaglineSign", Vector3.new(0, 10.6, -35.5), Vector3.new(0, 10.6, 0),
+	Vector3.new(26, 2.6, 0.4), "THE GAME REMEMBERS HOW YOU RUN", Color3.fromRGB(255, 120, 120), 28)
 
 -- STAIRS up the right side to a BALCONY overlooking the lobby
 local stairBaseX, stairTopZ = 46, -34
 for i = 0, 11 do
 	part(lobby, "Stair" .. i, Vector3.new(16, 1, 2.8), CFrame.new(stairBaseX, 0.5 + i, 22 - i * 2.8), DARK, Enum.Material.Metal)
 end
-part(lobby, "Balcony", Vector3.new(26, 1, 22), CFrame.new(stairBaseX, 12, stairTopZ - 8), FLOOR, Enum.Material.Concrete)
-for i = 0, 6 do
-	part(lobby, "RailPost", Vector3.new(0.3, 3, 0.3), CFrame.new(stairBaseX - 12.5, 14, stairTopZ - 18 + i * 3.4), GOLD, Enum.Material.Metal)
+-- MEZZANINE: open 2nd-floor walkways around the edges (like the photo) -
+-- you stand upstairs and look DOWN into the lobby through glass rails.
+local MEZZ_Y = 12
+part(lobby, "MezzBack", Vector3.new(120, 1, 24), CFrame.new(0, MEZZ_Y, -48), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzRight", Vector3.new(18, 1, 120), CFrame.new(51, MEZZ_Y, 0), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzLeft", Vector3.new(18, 1, 120), CFrame.new(-51, MEZZ_Y, 0), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+part(lobby, "MezzFront", Vector3.new(84, 1, 18), CFrame.new(0, MEZZ_Y, 51), Color3.fromRGB(70, 66, 60), Enum.Material.WoodPlanks)
+-- support columns under the mezzanine inner corners
+for _, pos in ipairs({ Vector3.new(-42, 6, -36), Vector3.new(42, 6, -36), Vector3.new(-42, 6, 42), Vector3.new(42, 6, 42) }) do
+	part(lobby, "MezzColumn", Vector3.new(1.8, 12, 1.8), CFrame.new(pos), DARK, Enum.Material.Metal)
+	part(lobby, "MezzColumnTrim", Vector3.new(2.2, 0.4, 2.2), CFrame.new(pos + Vector3.new(0, 5.4, 0)), GOLD, Enum.Material.Metal)
 end
-part(lobby, "RailBar", Vector3.new(0.3, 0.3, 22), CFrame.new(stairBaseX - 12.5, 15.5, stairTopZ - 8), GOLD, Enum.Material.Metal)
-local balcLight = part(lobby, "BalconyLight", Vector3.new(8, 0.3, 2), CFrame.new(stairBaseX, 15.5, stairTopZ - 8), Color3.fromRGB(200, 235, 255), Enum.Material.Neon)
-balcLight.CanCollide = false
-sign(lobby, "BalconySign", Vector3.new(stairBaseX, 9, stairTopZ - 18.6), Vector3.new(0, 9, stairTopZ),
-	Vector3.new(18, 4, 0.5), "OBSERVATION DECK", WHITE_TEXT, 32)
+-- warm lights under the mezzanine so the ground floor stays bright
+for _, pos in ipairs({ Vector3.new(0, 10.8, -36), Vector3.new(-42, 10.8, 0), Vector3.new(42, 10.8, 0), Vector3.new(0, 10.8, 42) }) do
+	local strip = part(lobby, "MezzUnderLight", Vector3.new(14, 0.25, 1.4), CFrame.new(pos), Color3.fromRGB(255, 225, 170), Enum.Material.Neon)
+	strip.CanCollide = false
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 228, 180)
+	pl.Range = 40
+	pl.Brightness = 1.2
+	pl.Parent = strip
+end
+-- glass railings along every open mezzanine edge (see-through, still solid)
+local function glassRail(name, size, pos)
+	local rail = part(lobby, name, size, CFrame.new(pos), Color3.fromRGB(190, 220, 235), Enum.Material.Glass)
+	rail.Transparency = 0.45
+	part(lobby, name .. "Top", Vector3.new(size.X + 0.15, 0.35, size.Z + 0.15), CFrame.new(pos + Vector3.new(0, 1.65, 0)), GOLD, Enum.Material.Metal)
+	return rail
+end
+glassRail("RailBack", Vector3.new(84, 3, 0.3), Vector3.new(0, MEZZ_Y + 2, -36))
+glassRail("RailLeft", Vector3.new(0.3, 3, 72), Vector3.new(-42, MEZZ_Y + 2, 0))
+glassRail("RailRightA", Vector3.new(0.3, 3, 20), Vector3.new(42, MEZZ_Y + 2, -26))
+glassRail("RailRightB", Vector3.new(0.3, 3, 36), Vector3.new(42, MEZZ_Y + 2, 20))
+glassRail("RailFront", Vector3.new(84, 3, 0.3), Vector3.new(0, MEZZ_Y + 2, 42))
+-- mezzanine ornaments: lounge sofas + bookshelf wall upstairs
+for _, x in ipairs({ -26, 26 }) do
+	part(lobby, "MezzSofa", Vector3.new(10, 1.6, 3.6), CFrame.new(x, MEZZ_Y + 1.3, -53), Color3.fromRGB(120, 125, 135), Enum.Material.SmoothPlastic)
+	part(lobby, "MezzSofaBack", Vector3.new(10, 3.4, 1), CFrame.new(x, MEZZ_Y + 2.2, -55), Color3.fromRGB(105, 110, 122), Enum.Material.SmoothPlastic)
+	local shelf = part(lobby, "Shelf", Vector3.new(12, 7, 1), CFrame.new(x, MEZZ_Y + 4, -59.2), Color3.fromRGB(92, 64, 40), Enum.Material.WoodPlanks)
+	shelf.CanCollide = false
+	for b = 1, 7 do
+		local book = part(lobby, "Book", Vector3.new(0.8, math.random(2, 3), 0.6),
+			CFrame.new(x - 5 + b * 1.4, MEZZ_Y + 3.2 + (b % 2) * 2.4, -58.6),
+			Color3.fromHSV(math.random(), 0.5, 0.75), Enum.Material.SmoothPlastic)
+		book.CanCollide = false
+	end
+end
+sign(lobby, "MezzSign", Vector3.new(0, MEZZ_Y + 3.4, -35.4), Vector3.new(0, MEZZ_Y + 3.4, 0),
+	Vector3.new(17, 3.2, 0.4), "MEZZANINE", WHITE_TEXT, 32)
 
 -- pillars with gold trim + benches (seats you can sit on)
 local flickerStrips = {}
