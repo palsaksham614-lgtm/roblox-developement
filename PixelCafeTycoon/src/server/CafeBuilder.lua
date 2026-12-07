@@ -58,9 +58,9 @@ function CafeBuilder.BuildStreet(workspace)
 	root.Name = "CafeStreet"
 	root.Parent = workspace
 
-	part(root, "Ground", Vector3.new(760, 1, 200), CFrame.new(0, -0.5, 10), Color3.fromRGB(38, 40, 50), Enum.Material.Concrete)
-	part(root, "Road", Vector3.new(760, 0.2, 16), CFrame.new(0, 0.05, 34), Color3.fromRGB(24, 25, 32), Enum.Material.Asphalt)
-	for x = -350, 350, 25 do
+	part(root, "Ground", Vector3.new(960, 1, 200), CFrame.new(0, -0.5, 10), Color3.fromRGB(38, 40, 50), Enum.Material.Concrete)
+	part(root, "Road", Vector3.new(960, 0.2, 16), CFrame.new(0, 0.05, 34), Color3.fromRGB(24, 25, 32), Enum.Material.Asphalt)
+	for x = -450, 450, 25 do
 		local dash = neon(root, "RoadDash", Vector3.new(8, 0.06, 0.5), CFrame.new(x, 0.18, 34), Color3.fromRGB(255, 220, 120))
 		dash.Transparency = 0.3
 	end
@@ -75,7 +75,7 @@ function CafeBuilder.BuildStreet(workspace)
 	spawn.Parent = root
 
 	-- lamp posts
-	for x = -330, 330, 60 do
+	for x = -420, 420, 60 do
 		part(root, "LampPost", Vector3.new(0.5, 12, 0.5), CFrame.new(x, 6, 24), DARK, Enum.Material.Metal)
 		local bulb = neon(root, "LampBulb", Vector3.new(1.2, 0.5, 1.2), CFrame.new(x, 12.2, 24), Color3.fromRGB(255, 235, 190))
 		local pl = Instance.new("PointLight")
@@ -85,16 +85,6 @@ function CafeBuilder.BuildStreet(workspace)
 		pl.Parent = bulb
 	end
 
-	-- central esports arena (decorative landmark)
-	local arena = Instance.new("Folder")
-	arena.Name = "EsportsArena"
-	arena.Parent = root
-	part(arena, "ArenaBase", Vector3.new(60, 2, 30), CFrame.new(0, 1, 78), DARK, Enum.Material.Metal)
-	part(arena, "ArenaScreenBack", Vector3.new(44, 16, 1), CFrame.new(0, 10, 92), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
-	sign(arena, "ArenaSign", Vector3.new(0, 12, 91.2), Vector3.new(0, 12, 0), Vector3.new(38, 10, 0.4), "ESPORTS ARENA\nTOURNAMENTS SOON", TEAL, 44)
-	for i = -2, 2 do
-		part(arena, "ArenaSeat", Vector3.new(8, 1.5, 3), CFrame.new(i * 11, 2.5, 72), Color3.fromRGB(70, 40, 90), Enum.Material.SmoothPlastic)
-	end
 	return root
 end
 
@@ -162,6 +152,25 @@ function CafeBuilder.BuildCafe(parent, ownerName, origin)
 	local vend = part(snack, "VendingMachine", Vector3.new(3.4, 7, 2), CFrame.new(ox + 8.5, 3.5, oz - 16.5), Color3.fromRGB(30, 90, 140), Enum.Material.Metal)
 	neon(snack, "VendGlow", Vector3.new(2.4, 4.4, 0.2), CFrame.new(ox + 8.5, 3.8, oz - 15.4), Color3.fromRGB(120, 220, 255))
 	refs.snackFolder = snack
+
+	-- extra furnishing: entrance mat, menu board, trophy shelf, arcade corner
+	part(cafe, "EntranceMat", Vector3.new(12, 0.12, 4), CFrame.new(ox, 0.56, oz + 16), Color3.fromRGB(140, 30, 50), Enum.Material.SmoothPlastic)
+	sign(cafe, "MenuBoard", Vector3.new(ox - 22.5, 6, oz + 8), Vector3.new(ox, 6, oz + 8), Vector3.new(0.4, 5, 9), "MENU\nNoodles 50\nTea 30\nCake 80", Color3.fromRGB(255, 210, 120), 26)
+	part(cafe, "TrophyShelf", Vector3.new(10, 0.4, 1.2), CFrame.new(ox + 10, 5.4, oz - 18.2), GOLD, Enum.Material.Metal)
+	for t = 1, 3 do
+		local cup = part(cafe, "Trophy", Vector3.new(0.9, 1.3, 0.9), CFrame.new(ox + 6.5 + t * 2.6, 6.3, oz - 18.2), GOLD, Enum.Material.Metal, Enum.PartType.Cylinder)
+		cup.CanCollide = false
+	end
+	for a = 1, 2 do
+		local ax = ox - 19 + (a - 1) * 5
+		part(cafe, "ArcadeCabinet", Vector3.new(3, 5.5, 2.4), CFrame.new(ax, 2.75, oz - 15), Color3.fromRGB(30, 30, 60 + a * 40), Enum.Material.Metal)
+		neon(cafe, "ArcadeScreen", Vector3.new(2.2, 1.8, 0.15), CFrame.new(ax, 3.6, oz - 13.7), a == 1 and Color3.fromRGB(255, 90, 200) or Color3.fromRGB(90, 220, 255))
+		part(cafe, "ArcadeStick", Vector3.new(2.2, 0.3, 0.8), CFrame.new(ax, 2.2, oz - 13.6), DARK, Enum.Material.Metal)
+	end
+	-- wall clock + "OPEN" neon by the door
+	local clockFace = part(cafe, "WallClock", Vector3.new(2.4, 2.4, 0.25), CFrame.new(ox + 20, 7.5, oz + 18.4), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	clockFace.CFrame = clockFace.CFrame * CFrame.Angles(math.rad(90), 0, 0)
+	neon(cafe, "OpenSign", Vector3.new(4.5, 1.1, 0.2), CFrame.new(ox + 8, 6.4, oz + 18.6), Color3.fromRGB(80, 255, 140))
 
 	-- purchase pads near entrance
 	local function pad(name, dx, color, label)
@@ -234,72 +243,10 @@ function CafeBuilder.BuildStation(cafeFolder, index, pos, tier)
 	return { folder = g, chair = chair, status = status, glowColor = glow, pos = pos, repairPrompt = prompt }
 end
 
--- ============ PEOPLE (articulated part rig, animated by server) ============
-local SKIN = { Color3.fromRGB(232, 190, 155), Color3.fromRGB(190, 140, 105), Color3.fromRGB(140, 95, 65), Color3.fromRGB(250, 215, 180) }
-local SHIRT = { Color3.fromRGB(230, 80, 80), Color3.fromRGB(70, 140, 255), Color3.fromRGB(80, 210, 130), Color3.fromRGB(255, 190, 60), Color3.fromRGB(170, 90, 255), Color3.fromRGB(255, 120, 180) }
-
-function CafeBuilder.BuildPerson(parent, name, isStaff)
-	local model = Instance.new("Model")
-	model.Name = name
-	model.Parent = parent
-	local skin = SKIN[math.random(1, #SKIN)]
-	local shirt = isStaff and Color3.fromRGB(0, 170, 140) or SHIRT[math.random(1, #SHIRT)]
-	local pants = Color3.fromRGB(math.random(30, 70), math.random(30, 70), math.random(45, 90))
-	local function pp(n, size, color)
-		local p = part(model, n, size, CFrame.new(), color, Enum.Material.SmoothPlastic)
-		p.CanCollide = false
-		return p
-	end
-	local rig = {}
-	rig.Torso = pp("Torso", Vector3.new(2.05, 2.3, 1.05), shirt)
-	rig.Head = pp("Head", Vector3.new(1.45, 1.45, 1.35), skin)
-	rig.Hair = pp("Hair", Vector3.new(1.55, 0.45, 1.45), Color3.fromRGB(math.random(25, 80), math.random(18, 55), math.random(10, 35)))
-	rig.ArmL = pp("ArmL", Vector3.new(0.62, 2.1, 0.7), shirt)
-	rig.ArmR = pp("ArmR", Vector3.new(0.62, 2.1, 0.7), shirt)
-	rig.LegL = pp("LegL", Vector3.new(0.78, 2.1, 0.85), pants)
-	rig.LegR = pp("LegR", Vector3.new(0.78, 2.1, 0.85), pants)
-	if isStaff then
-		rig.Cap = pp("Cap", Vector3.new(1.6, 0.3, 1.6), Color3.fromRGB(0, 120, 100))
-	end
-	-- floating name
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameGui"
-	gui.Size = UDim2.fromOffset(180, 44)
-	gui.StudsOffset = Vector3.new(0, 3.6, 0)
-	gui.LightInfluence = 0
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(1, 1)
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = 20
-	l.TextColor3 = Color3.fromRGB(255, 255, 255)
-	l.TextStrokeTransparency = 0.4
-	l.Text = name
-	l.Parent = gui
-	gui.Parent = rig.Head
-	return { model = model, rig = rig, cap = rig.Cap }
-end
-
--- Pose the rig. cf = torso CFrame. phase = walk swing phase.
--- sitting: legs bent forward, torso lower handled by caller cf.
-function CafeBuilder.Pose(person, cf, phase, sitting)
-	local rig = person.rig
-	rig.Torso.CFrame = cf
-	rig.Head.CFrame = cf * CFrame.new(0, 1.95, 0)
-	rig.Hair.CFrame = cf * CFrame.new(0, 2.72, 0)
-	if rig.Cap then rig.Cap.CFrame = cf * CFrame.new(0, 2.62, 0) end
-	local swing = math.sin(phase) * 0.55
-	if sitting then swing = 0 end
-	-- arms swing from shoulders
-	rig.ArmL.CFrame = cf * CFrame.new(-1.35, 0.95, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	rig.ArmR.CFrame = cf * CFrame.new(1.35, 0.95, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	if sitting then
-		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
-		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
-	else
-		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
-		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	end
-end
+-- People are built/posed by PeopleBuilder (kept here as a facade so
+-- existing callers do not change).
+local PeopleBuilder = require(script.Parent:WaitForChild("PeopleBuilder"))
+CafeBuilder.BuildPerson = PeopleBuilder.BuildPerson
+CafeBuilder.Pose = PeopleBuilder.Pose
 
 return CafeBuilder

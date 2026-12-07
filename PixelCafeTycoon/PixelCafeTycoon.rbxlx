@@ -138,7 +138,27 @@ local BigNum = require(script.Parent.BigNum)
 
 local Config = {}
 
-Config.MAX_PLOTS = 8
+Config.MAX_PLOTS = 12
+
+-- Admin panel access (owner only). Put your Roblox USERNAME(S) here,
+-- or numeric UserIds in ADMIN_USERIDS for permanent safety.
+Config.ADMIN_USERNAMES = { "palsaksham614-lgtm" }
+Config.ADMIN_USERIDS = {}
+
+function Config.IsAdmin(player)
+	for _, id in ipairs(Config.ADMIN_USERIDS) do
+		if player.UserId == id then return true end
+	end
+	for _, name in ipairs(Config.ADMIN_USERNAMES) do
+		if player.Name == name then return true end
+	end
+	return false
+end
+
+-- Central city competition (Orb Rush at the arena)
+Config.COMPETITION_INTERVAL = 150 -- seconds between competitions
+Config.COMPETITION_DURATION = 60
+Config.COMPETITION_ORBS = 8
 Config.MAX_STATIONS = 18
 Config.OFFLINE_CAP_SECONDS = 12 * 60 * 60
 Config.SAVE_DATASTORE = "PixelCafeTycoon_v1"
@@ -277,9 +297,9 @@ function CafeBuilder.BuildStreet(workspace)
 	root.Name = "CafeStreet"
 	root.Parent = workspace
 
-	part(root, "Ground", Vector3.new(760, 1, 200), CFrame.new(0, -0.5, 10), Color3.fromRGB(38, 40, 50), Enum.Material.Concrete)
-	part(root, "Road", Vector3.new(760, 0.2, 16), CFrame.new(0, 0.05, 34), Color3.fromRGB(24, 25, 32), Enum.Material.Asphalt)
-	for x = -350, 350, 25 do
+	part(root, "Ground", Vector3.new(960, 1, 200), CFrame.new(0, -0.5, 10), Color3.fromRGB(38, 40, 50), Enum.Material.Concrete)
+	part(root, "Road", Vector3.new(960, 0.2, 16), CFrame.new(0, 0.05, 34), Color3.fromRGB(24, 25, 32), Enum.Material.Asphalt)
+	for x = -450, 450, 25 do
 		local dash = neon(root, "RoadDash", Vector3.new(8, 0.06, 0.5), CFrame.new(x, 0.18, 34), Color3.fromRGB(255, 220, 120))
 		dash.Transparency = 0.3
 	end
@@ -294,7 +314,7 @@ function CafeBuilder.BuildStreet(workspace)
 	spawn.Parent = root
 
 	-- lamp posts
-	for x = -330, 330, 60 do
+	for x = -420, 420, 60 do
 		part(root, "LampPost", Vector3.new(0.5, 12, 0.5), CFrame.new(x, 6, 24), DARK, Enum.Material.Metal)
 		local bulb = neon(root, "LampBulb", Vector3.new(1.2, 0.5, 1.2), CFrame.new(x, 12.2, 24), Color3.fromRGB(255, 235, 190))
 		local pl = Instance.new("PointLight")
@@ -304,16 +324,6 @@ function CafeBuilder.BuildStreet(workspace)
 		pl.Parent = bulb
 	end
 
-	-- central esports arena (decorative landmark)
-	local arena = Instance.new("Folder")
-	arena.Name = "EsportsArena"
-	arena.Parent = root
-	part(arena, "ArenaBase", Vector3.new(60, 2, 30), CFrame.new(0, 1, 78), DARK, Enum.Material.Metal)
-	part(arena, "ArenaScreenBack", Vector3.new(44, 16, 1), CFrame.new(0, 10, 92), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
-	sign(arena, "ArenaSign", Vector3.new(0, 12, 91.2), Vector3.new(0, 12, 0), Vector3.new(38, 10, 0.4), "ESPORTS ARENA\nTOURNAMENTS SOON", TEAL, 44)
-	for i = -2, 2 do
-		part(arena, "ArenaSeat", Vector3.new(8, 1.5, 3), CFrame.new(i * 11, 2.5, 72), Color3.fromRGB(70, 40, 90), Enum.Material.SmoothPlastic)
-	end
 	return root
 end
 
@@ -381,6 +391,25 @@ function CafeBuilder.BuildCafe(parent, ownerName, origin)
 	local vend = part(snack, "VendingMachine", Vector3.new(3.4, 7, 2), CFrame.new(ox + 8.5, 3.5, oz - 16.5), Color3.fromRGB(30, 90, 140), Enum.Material.Metal)
 	neon(snack, "VendGlow", Vector3.new(2.4, 4.4, 0.2), CFrame.new(ox + 8.5, 3.8, oz - 15.4), Color3.fromRGB(120, 220, 255))
 	refs.snackFolder = snack
+
+	-- extra furnishing: entrance mat, menu board, trophy shelf, arcade corner
+	part(cafe, "EntranceMat", Vector3.new(12, 0.12, 4), CFrame.new(ox, 0.56, oz + 16), Color3.fromRGB(140, 30, 50), Enum.Material.SmoothPlastic)
+	sign(cafe, "MenuBoard", Vector3.new(ox - 22.5, 6, oz + 8), Vector3.new(ox, 6, oz + 8), Vector3.new(0.4, 5, 9), "MENU\nNoodles 50\nTea 30\nCake 80", Color3.fromRGB(255, 210, 120), 26)
+	part(cafe, "TrophyShelf", Vector3.new(10, 0.4, 1.2), CFrame.new(ox + 10, 5.4, oz - 18.2), GOLD, Enum.Material.Metal)
+	for t = 1, 3 do
+		local cup = part(cafe, "Trophy", Vector3.new(0.9, 1.3, 0.9), CFrame.new(ox + 6.5 + t * 2.6, 6.3, oz - 18.2), GOLD, Enum.Material.Metal, Enum.PartType.Cylinder)
+		cup.CanCollide = false
+	end
+	for a = 1, 2 do
+		local ax = ox - 19 + (a - 1) * 5
+		part(cafe, "ArcadeCabinet", Vector3.new(3, 5.5, 2.4), CFrame.new(ax, 2.75, oz - 15), Color3.fromRGB(30, 30, 60 + a * 40), Enum.Material.Metal)
+		neon(cafe, "ArcadeScreen", Vector3.new(2.2, 1.8, 0.15), CFrame.new(ax, 3.6, oz - 13.7), a == 1 and Color3.fromRGB(255, 90, 200) or Color3.fromRGB(90, 220, 255))
+		part(cafe, "ArcadeStick", Vector3.new(2.2, 0.3, 0.8), CFrame.new(ax, 2.2, oz - 13.6), DARK, Enum.Material.Metal)
+	end
+	-- wall clock + "OPEN" neon by the door
+	local clockFace = part(cafe, "WallClock", Vector3.new(2.4, 2.4, 0.25), CFrame.new(ox + 20, 7.5, oz + 18.4), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	clockFace.CFrame = clockFace.CFrame * CFrame.Angles(math.rad(90), 0, 0)
+	neon(cafe, "OpenSign", Vector3.new(4.5, 1.1, 0.2), CFrame.new(ox + 8, 6.4, oz + 18.6), Color3.fromRGB(80, 255, 140))
 
 	-- purchase pads near entrance
 	local function pad(name, dx, color, label)
@@ -453,79 +482,275 @@ function CafeBuilder.BuildStation(cafeFolder, index, pos, tier)
 	return { folder = g, chair = chair, status = status, glowColor = glow, pos = pos, repairPrompt = prompt }
 end
 
--- ============ PEOPLE (articulated part rig, animated by server) ============
-local SKIN = { Color3.fromRGB(232, 190, 155), Color3.fromRGB(190, 140, 105), Color3.fromRGB(140, 95, 65), Color3.fromRGB(250, 215, 180) }
-local SHIRT = { Color3.fromRGB(230, 80, 80), Color3.fromRGB(70, 140, 255), Color3.fromRGB(80, 210, 130), Color3.fromRGB(255, 190, 60), Color3.fromRGB(170, 90, 255), Color3.fromRGB(255, 120, 180) }
-
-function CafeBuilder.BuildPerson(parent, name, isStaff)
-	local model = Instance.new("Model")
-	model.Name = name
-	model.Parent = parent
-	local skin = SKIN[math.random(1, #SKIN)]
-	local shirt = isStaff and Color3.fromRGB(0, 170, 140) or SHIRT[math.random(1, #SHIRT)]
-	local pants = Color3.fromRGB(math.random(30, 70), math.random(30, 70), math.random(45, 90))
-	local function pp(n, size, color)
-		local p = part(model, n, size, CFrame.new(), color, Enum.Material.SmoothPlastic)
-		p.CanCollide = false
-		return p
-	end
-	local rig = {}
-	rig.Torso = pp("Torso", Vector3.new(2.05, 2.3, 1.05), shirt)
-	rig.Head = pp("Head", Vector3.new(1.45, 1.45, 1.35), skin)
-	rig.Hair = pp("Hair", Vector3.new(1.55, 0.45, 1.45), Color3.fromRGB(math.random(25, 80), math.random(18, 55), math.random(10, 35)))
-	rig.ArmL = pp("ArmL", Vector3.new(0.62, 2.1, 0.7), shirt)
-	rig.ArmR = pp("ArmR", Vector3.new(0.62, 2.1, 0.7), shirt)
-	rig.LegL = pp("LegL", Vector3.new(0.78, 2.1, 0.85), pants)
-	rig.LegR = pp("LegR", Vector3.new(0.78, 2.1, 0.85), pants)
-	if isStaff then
-		rig.Cap = pp("Cap", Vector3.new(1.6, 0.3, 1.6), Color3.fromRGB(0, 120, 100))
-	end
-	-- floating name
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameGui"
-	gui.Size = UDim2.fromOffset(180, 44)
-	gui.StudsOffset = Vector3.new(0, 3.6, 0)
-	gui.LightInfluence = 0
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(1, 1)
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = 20
-	l.TextColor3 = Color3.fromRGB(255, 255, 255)
-	l.TextStrokeTransparency = 0.4
-	l.Text = name
-	l.Parent = gui
-	gui.Parent = rig.Head
-	return { model = model, rig = rig, cap = rig.Cap }
-end
-
--- Pose the rig. cf = torso CFrame. phase = walk swing phase.
--- sitting: legs bent forward, torso lower handled by caller cf.
-function CafeBuilder.Pose(person, cf, phase, sitting)
-	local rig = person.rig
-	rig.Torso.CFrame = cf
-	rig.Head.CFrame = cf * CFrame.new(0, 1.95, 0)
-	rig.Hair.CFrame = cf * CFrame.new(0, 2.72, 0)
-	if rig.Cap then rig.Cap.CFrame = cf * CFrame.new(0, 2.62, 0) end
-	local swing = math.sin(phase) * 0.55
-	if sitting then swing = 0 end
-	-- arms swing from shoulders
-	rig.ArmL.CFrame = cf * CFrame.new(-1.35, 0.95, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	rig.ArmR.CFrame = cf * CFrame.new(1.35, 0.95, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	if sitting then
-		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
-		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
-	else
-		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
-		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
-	end
-end
+-- People are built/posed by PeopleBuilder (kept here as a facade so
+-- existing callers do not change).
+local PeopleBuilder = require(script.Parent:WaitForChild("PeopleBuilder"))
+CafeBuilder.BuildPerson = PeopleBuilder.BuildPerson
+CafeBuilder.Pose = PeopleBuilder.Pose
 
 return CafeBuilder
 ]]></string>
       </Properties>
     </Item>
-    <Item class="Script" referent="6">
+    <Item class="ModuleScript" referent="6">
+      <Properties>
+        <string name="Name">CityBuilder</string>
+        <string name="Source"><![CDATA[-- CityBuilder: the world around the cafes.
+-- A real city: road grid, detailed buildings with lit windows and
+-- storefronts, a park with fountain, a central ESPORTS ARENA where
+-- competitions run, street props, and a ring of snow mountains.
+local CityBuilder = {}
+
+local function part(parent, name, size, cf, color, material, shape)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then p.Shape = shape end
+	p.Parent = parent
+	return p
+end
+
+local function neon(parent, name, size, cf, color)
+	local p = part(parent, name, size, cf, color, Enum.Material.Neon)
+	p.CanCollide = false
+	return p
+end
+
+local function sign(parent, name, pos, lookAt, size, text, color, textSize)
+	local post = part(parent, name, size, CFrame.lookAt(pos, lookAt), Color3.fromRGB(13, 15, 22), Enum.Material.SmoothPlastic)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 50
+	gui.Parent = post
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(0.94, 0.9)
+	l.Position = UDim2.fromScale(0.03, 0.05)
+	l.Font = Enum.Font.GothamBold
+	l.TextScaled = false
+	l.TextSize = textSize or 36
+	l.TextWrapped = true
+	l.TextColor3 = textColor
+	l.Text = text
+	l.Parent = gui
+	return post
+end
+
+local DARK = Color3.fromRGB(26, 28, 38)
+local TEAL = Color3.fromRGB(0, 255, 200)
+local ROAD = Color3.fromRGB(23, 24, 31)
+
+local SHOP_NAMES = { "NOODLE BAR", "PC PARTS", "BUBBLE TEA", "ARCADE X", "SNEAKER CO", "BOOKS+", "RAMEN 24H", "TECH FIX", "PIZZA BYTE", "GAME SHOP" }
+local BUILDING_COLORS = {
+	Color3.fromRGB(74, 78, 96), Color3.fromRGB(96, 82, 70), Color3.fromRGB(64, 84, 96),
+	Color3.fromRGB(88, 70, 88), Color3.fromRGB(70, 92, 78), Color3.fromRGB(100, 92, 76),
+}
+
+local function buildBuilding(parent, x, z, w, d, h, seedText)
+	local g = Instance.new("Folder")
+	g.Name = "Building"
+	g.Parent = parent
+	local color = BUILDING_COLORS[math.random(1, #BUILDING_COLORS)]
+	part(g, "Tower", Vector3.new(w, h, d), CFrame.new(x, h / 2, z), color, Enum.Material.Concrete)
+	part(g, "RoofTrim", Vector3.new(w + 1, 0.8, d + 1), CFrame.new(x, h + 0.4, z), DARK, Enum.Material.Metal)
+	-- lit window grid (one emissive plate + mullion lines = cheap detail)
+	local floors = math.max(2, math.floor(h / 4))
+	for f = 1, floors do
+		local wy = 2.5 + (f - 1) * 4
+		if wy > h - 1.5 then break end
+		local win = neon(g, "Windows", Vector3.new(w * 0.82, 1.7, 0.15), CFrame.new(x, wy, z + d / 2 + 0.1),
+			math.random() < 0.75 and Color3.fromRGB(255, 224, 150) or Color3.fromRGB(150, 210, 255))
+		win.Transparency = 0.25
+		local win2 = neon(g, "WindowsB", Vector3.new(w * 0.82, 1.7, 0.15), CFrame.new(x, wy, z - d / 2 - 0.1),
+			Color3.fromRGB(255, 224, 150))
+		win2.Transparency = 0.4
+	end
+	-- storefront at street level
+	part(g, "Storefront", Vector3.new(w * 0.9, 3.4, 0.4), CFrame.new(x, 1.7, z + d / 2 + 0.15), Color3.fromRGB(18, 20, 28), Enum.Material.Metal)
+	local shopName = SHOP_NAMES[math.random(1, #SHOP_NAMES)]
+	sign(g, "ShopSign", Vector3.new(x, 4.6, z + d / 2 + 0.4), Vector3.new(x, 4.6, z + d / 2 + 10),
+		Vector3.new(math.min(w * 0.9, 16), 2, 0.3), shopName, Color3.fromHSV(math.random(), 0.65, 1), 34)
+	-- AC boxes + antenna on the roof
+	part(g, "ACBox", Vector3.new(3, 1.6, 3), CFrame.new(x + w / 4, h + 1.2, z), Color3.fromRGB(120, 125, 135), Enum.Material.Metal)
+	if math.random() < 0.5 then
+		part(g, "Antenna", Vector3.new(0.3, 7, 0.3), CFrame.new(x - w / 4, h + 3.5, z), DARK, Enum.Material.Metal)
+		neon(g, "AntennaLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(x - w / 4, h + 7, z), Color3.fromRGB(255, 60, 60))
+	end
+	return g
+end
+
+function CityBuilder.BuildCity(workspace)
+	local city = Instance.new("Folder")
+	city.Name = "City"
+	city.Parent = workspace
+	math.randomseed(42)
+
+	-- ===== ground & roads =====
+	part(city, "CityGround", Vector3.new(960, 1, 700), CFrame.new(0, -0.6, -40), Color3.fromRGB(44, 47, 58), Enum.Material.Concrete)
+	-- main avenues (E-W) and streets (N-S)
+	for _, z in ipairs({ -96, -236 }) do
+		part(city, "Avenue", Vector3.new(940, 0.25, 20), CFrame.new(0, 0.02, z), ROAD, Enum.Material.Asphalt)
+		for x = -420, 420, 30 do
+			neon(city, "Dash", Vector3.new(10, 0.06, 0.6), CFrame.new(x, 0.18, z), Color3.fromRGB(255, 225, 130)).Transparency = 0.35
+		end
+	end
+	for _, x in ipairs({ -432, -288, -144, 144, 288, 432 }) do
+		part(city, "Street", Vector3.new(16, 0.25, 640), CFrame.new(x, 0.02, -60), ROAD, Enum.Material.Asphalt)
+	end
+	-- sidewalks along avenues
+	for _, z in ipairs({ -110, -82, -250, -222 }) do
+		part(city, "Sidewalk", Vector3.new(940, 0.35, 5), CFrame.new(0, 0.05, z), Color3.fromRGB(88, 90, 102), Enum.Material.Concrete)
+	end
+
+	-- street lamps + traffic lights
+	for x = -400, 400, 80 do
+		for _, z in ipairs({ 30, -82, -222 }) do
+			part(city, "LampPost", Vector3.new(0.5, 13, 0.5), CFrame.new(x, 6.5, z), DARK, Enum.Material.Metal)
+			local bulb = neon(city, "Lamp", Vector3.new(1.4, 0.5, 1.4), CFrame.new(x, 13.2, z), Color3.fromRGB(255, 238, 195))
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 238, 195); pl.Range = 40; pl.Brightness = 1.3; pl.Parent = bulb
+		end
+	end
+	for _, x in ipairs({ -144, 144 }) do
+		part(city, "TrafficPole", Vector3.new(0.4, 10, 0.4), CFrame.new(x, 5, 30), DARK, Enum.Material.Metal)
+		neon(city, "TrafficRed", Vector3.new(0.7, 0.7, 0.4), CFrame.new(x, 9.4, 29.6), Color3.fromRGB(255, 60, 60))
+		neon(city, "TrafficGreen", Vector3.new(0.7, 0.7, 0.4), CFrame.new(x, 7.6, 29.6), Color3.fromRGB(60, 255, 120))
+	end
+
+	-- parked cars (simple but complete: body, cabin, wheels, lights)
+	local CAR_COLORS = { Color3.fromRGB(200, 60, 60), Color3.fromRGB(60, 120, 220), Color3.fromRGB(240, 200, 60), Color3.fromRGB(230, 230, 235), Color3.fromRGB(60, 200, 140) }
+	for i = 1, 10 do
+		local cx = -380 + i * 76 + math.random(-8, 8)
+		local cz = (i % 2 == 0) and -90 or -104
+		local car = Instance.new("Folder")
+		car.Name = "Car"
+		car.Parent = city
+		local cc = CAR_COLORS[math.random(1, #CAR_COLORS)]
+		part(car, "CarBody", Vector3.new(9, 1.8, 4.2), CFrame.new(cx, 1.5, cz), cc, Enum.Material.Metal)
+		part(car, "CarCabin", Vector3.new(5, 1.6, 3.8), CFrame.new(cx - 0.3, 3, cz), Color3.fromRGB(30, 40, 55), Enum.Material.Glass)
+		for _, dx in ipairs({ -3, 3 }) do
+			for _, dz in ipairs({ -2, 2 }) do
+				local wheel = part(car, "Wheel", Vector3.new(1.4, 1.4, 0.6), CFrame.new(cx + dx, 0.7, cz + dz), Color3.fromRGB(15, 15, 18), Enum.Material.Rubber, Enum.PartType.Cylinder)
+				wheel.CFrame = wheel.CFrame * CFrame.Angles(math.rad(90), 0, 0)
+			end
+		end
+		neon(car, "Headlight", Vector3.new(0.3, 0.5, 3.4), CFrame.new(cx + 4.6, 1.7, cz), Color3.fromRGB(255, 245, 200))
+	end
+
+	-- ===== buildings behind the two cafe rows & around the edges =====
+	for i = 0, 11 do
+		local bx = -330 + i * 60 + math.random(-6, 6)
+		if math.abs(bx) > 70 then buildBuilding(city, bx, 152, math.random(22, 30), 18, math.random(16, 44)) end
+		buildBuilding(city, bx + 28, -292, math.random(22, 30), 18, math.random(16, 48))
+	end
+	for i = 0, 5 do
+		buildBuilding(city, -448, -200 + i * 62, 20, 24, math.random(18, 40))
+		buildBuilding(city, 448, -200 + i * 62, 20, 24, math.random(18, 40))
+	end
+
+	-- ===== park (between avenues) =====
+	local park = Instance.new("Folder")
+	park.Name = "Park"
+	park.Parent = city
+	part(park, "Grass", Vector3.new(180, 0.4, 44), CFrame.new(0, 0.05, -158), Color3.fromRGB(42, 96, 48), Enum.Material.Grass)
+	local fountain = part(park, "FountainBase", Vector3.new(14, 1.4, 14), CFrame.new(0, 0.8, -158), Color3.fromRGB(150, 155, 165), Enum.Material.Marble, Enum.PartType.Cylinder)
+	local water = neon(park, "FountainWater", Vector3.new(11, 0.4, 11), CFrame.new(0, 1.6, -158), Color3.fromRGB(90, 190, 255))
+	water.Transparency = 0.3
+	part(park, "FountainSpire", Vector3.new(1, 5, 1), CFrame.new(0, 3.5, -158), Color3.fromRGB(150, 155, 165), Enum.Material.Marble)
+	for i = 1, 12 do
+		local tx = -80 + (i - 1) * 15 + math.random(-3, 3)
+		local tz = -170 + (i % 3) * 12
+		part(park, "TreeTrunk", Vector3.new(1, 4, 1), CFrame.new(tx, 2.2, tz), Color3.fromRGB(96, 64, 38), Enum.Material.Wood)
+		local leaves = part(park, "TreeTop", Vector3.new(5.5, 5.5, 5.5), CFrame.new(tx, 6.5, tz), Color3.fromRGB(34, 110, 45), Enum.Material.Grass, Enum.PartType.Ball)
+		leaves.CanCollide = false
+	end
+	for i = 1, 6 do
+		part(park, "Bench", Vector3.new(6, 0.5, 1.8), CFrame.new(-60 + i * 20, 1, -146), Color3.fromRGB(110, 76, 44), Enum.Material.WoodPlanks)
+	end
+	sign(park, "ParkSign", Vector3.new(0, 4, -140), Vector3.new(0, 4, -100), Vector3.new(20, 3.4, 0.4), "PIXEL PARK", Color3.fromRGB(120, 255, 150), 40)
+
+	-- ===== SPAWN PLAZA (players arrive here) =====
+	part(city, "SpawnPlaza", Vector3.new(120, 0.4, 30), CFrame.new(0, 0.02, 58), Color3.fromRGB(58, 62, 78), Enum.Material.Concrete)
+	sign(city, "PlazaSign", Vector3.new(0, 5, 70), Vector3.new(0, 5, 30), Vector3.new(34, 4.4, 0.4), "SPAWN PLAZA", TEAL, 44)
+	sign(city, "PlazaTip", Vector3.new(-34, 3.4, 66), Vector3.new(-20, 3.4, 40), Vector3.new(24, 3, 0.4), "your cafe is on CAFE ROW (north)", Color3.fromRGB(255, 220, 140), 24)
+
+	-- ===== CENTRAL ESPORTS ARENA (competitions happen here) =====
+	local arena = Instance.new("Folder")
+	arena.Name = "CompetitionArena"
+	arena.Parent = city
+	local AC = Vector3.new(0, 0, 104)
+	part(arena, "ArenaFloor", Vector3.new(84, 1, 56), CFrame.new(AC.X, 0, AC.Z), Color3.fromRGB(30, 32, 44), Enum.Material.Metal)
+	local ring = part(arena, "ArenaRing", Vector3.new(46, 0.5, 34), CFrame.new(AC.X, 0.6, AC.Z), TEAL, Enum.Material.Neon)
+	ring.Transparency = 0.55
+	ring.CanCollide = false
+	part(arena, "ArenaScreen", Vector3.new(52, 18, 1), CFrame.new(AC.X, 12, AC.Z + 27), Color3.fromRGB(14, 16, 24), Enum.Material.Metal)
+	sign(arena, "ArenaTitle", Vector3.new(AC.X, 14, AC.Z + 26.2), Vector3.new(AC.X, 14, AC.Z), Vector3.new(44, 9, 0.4), "ESPORTS ARENA", TEAL, 60)
+	local compSign = sign(arena, "CompSign", Vector3.new(AC.X, 6.5, AC.Z + 26.2), Vector3.new(AC.X, 6.5, AC.Z), Vector3.new(44, 5.5, 0.4), "COMPETITION STARTS SOON", Color3.fromRGB(255, 210, 90), 40)
+	for side = -1, 1, 2 do
+		for row = 0, 2 do
+			part(arena, "Bleacher", Vector3.new(60 - row * 6, 1.2, 3), CFrame.new(AC.X, 1.5 + row * 1.6, AC.Z + side * (22 - row * 2)), Color3.fromRGB(80, 44, 100), Enum.Material.SmoothPlastic)
+		end
+		for s = 1, 6 do
+			part(arena, "Seat", Vector3.new(2, 1, 1.6), CFrame.new(AC.X - 26 + s * 8, 2.6, AC.Z + side * 21), Color3.fromRGB(200, 60, 90), Enum.Material.SmoothPlastic)
+		end
+	end
+	for _, dx in ipairs({ -38, 38 }) do
+		part(arena, "ArenaPillar", Vector3.new(2, 22, 2), CFrame.new(AC.X + dx, 11, AC.Z + 24), DARK, Enum.Material.Metal)
+		local beam = neon(arena, "ArenaBeam", Vector3.new(1, 1, 1), CFrame.new(AC.X + dx, 21, AC.Z + 10), Color3.fromRGB(255, 220, 150), Enum.PartType.Ball)
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 220, 150); pl.Range = 60; pl.Brightness = 1.6; pl.Parent = beam
+	end
+	local orbFolder = Instance.new("Folder")
+	orbFolder.Name = "CompOrbs"
+	orbFolder.Parent = arena
+
+	-- ===== mountain ring =====
+	local mountains = Instance.new("Folder")
+	mountains.Name = "Mountains"
+	mountains.Parent = city
+	local function mountain(x, z, w, h, ry)
+		local m = Instance.new("WedgePart")
+		m.Name = "Mountain"
+		m.Anchored = true
+		m.Size = Vector3.new(w, h, w)
+		m.CFrame = CFrame.new(x, h / 2 - 2, z) * CFrame.Angles(0, ry, 0)
+		m.Color = Color3.fromRGB(86, 90, 104)
+		m.Material = Enum.Material.Rock
+		m.Parent = mountains
+		local snow = Instance.new("WedgePart")
+		snow.Name = "SnowCap"
+		snow.Anchored = true
+		snow.Size = Vector3.new(w * 0.42, h * 0.3, w * 0.42)
+		snow.CFrame = CFrame.new(x, h - h * 0.15 - 2, z) * CFrame.Angles(0, ry, 0)
+		snow.Color = Color3.fromRGB(240, 245, 250)
+		snow.Material = Enum.Material.Snow
+		snow.Parent = mountains
+	end
+	for x = -440, 440, 62 do
+		mountain(x, 228, math.random(70, 105), math.random(55, 95), math.rad(45))
+		mountain(x + 28, -330, math.random(70, 105), math.random(60, 100), math.rad(45))
+	end
+	for z = -280, 160, 62 do
+		mountain(-452, z, math.random(70, 100), math.random(55, 90), math.rad(45))
+		mountain(452, z, math.random(70, 100), math.random(55, 90), math.rad(45))
+	end
+	-- a few background peaks
+	for i = 1, 8 do
+		mountain(-420 + i * 105, -395, 120, math.random(100, 140), math.rad(45))
+	end
+
+	return { folder = city, arenaCenter = AC, orbFolder = orbFolder, compSign = compSign }
+end
+
+return CityBuilder
+]]></string>
+      </Properties>
+    </Item>
+    <Item class="Script" referent="7">
       <Properties>
         <string name="Name">Main</string>
         <token name="RunContext">0</token>
@@ -546,6 +771,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BigNum = require(Shared:WaitForChild("BigNum"))
 local Config = require(Shared:WaitForChild("Config"))
 local CafeBuilder = require(script.Parent:WaitForChild("CafeBuilder"))
+local CityBuilder = require(script.Parent:WaitForChild("CityBuilder"))
 
 Lighting.ClockTime = 14
 Lighting.Brightness = 2.4
@@ -567,8 +793,15 @@ notifyRemote.Parent = remotes
 local getStateRemote = Instance.new("RemoteFunction")
 getStateRemote.Name = "GetState"
 getStateRemote.Parent = remotes
+local adminToggleRemote = Instance.new("RemoteEvent")
+adminToggleRemote.Name = "AdminToggle"
+adminToggleRemote.Parent = remotes
+local adminActionRemote = Instance.new("RemoteEvent")
+adminActionRemote.Name = "AdminAction"
+adminActionRemote.Parent = remotes
 
 local street = CafeBuilder.BuildStreet(Workspace)
+local cityInfo = CityBuilder.BuildCity(Workspace)
 
 -- ---------- profiles ----------
 local store = nil
@@ -596,6 +829,7 @@ local function defaultProfile()
 		manager = false,
 		stars = 0,
 		lastDaily = 0,
+		redeemed = {},
 		passes = { DoubleCash = false, AutoCollect = false, VIP = false },
 	}
 end
@@ -675,13 +909,15 @@ local function spawnStaff(player, role)
 end
 
 local function buildPlayerCafe(player, plot)
-	local origin = Vector3.new((plot - 1 - 3.5) * 95, 0, -6)
+	local origin = Vector3.new((plot - 1 - 5.5) * 72, 0, -6)
 	local refs = CafeBuilder.BuildCafe(street, player.DisplayName, origin)
 	local rec = {
 		refs = refs, origin = origin, plot = plot, stationRefs = {},
 		stationState = {}, npcs = {}, movers = {}, staff = {},
 	}
 	cafes[player] = rec
+	player:SetAttribute("CafeX", origin.X)
+	player:SetAttribute("CafeZ", origin.Z)
 	rebuildStations(player)
 	refs.buyPad.Prompt.Triggered:Connect(function(plr)
 		if plr == player then actionRemote:FireClient(plr, "__openShop") end
@@ -830,8 +1066,23 @@ ACTIONS.Rebirth = function(player)
 	refreshAttributes(player)
 end
 
-actionRemote.OnServerEvent:Connect(function(player, actionName)
+actionRemote.OnServerEvent:Connect(function(player, actionName, arg)
 	if actionName == "__openShop" then return end
+	if actionName == "Redeem" then
+		local p = profiles[player]
+		if not p or type(arg) ~= "string" then return end
+		local code = string.upper(string.gsub(arg, "%s", ""))
+		local reward = Config.CODES[code]
+		if not reward then notify(player, "That code does not exist.")
+		elseif p.redeemed[code] then notify(player, "You already used that code!")
+		else
+			p.redeemed[code] = true
+			p.Cash = BigNum.add(p.Cash, BigNum.fromNumber(reward))
+			notify(player, "Code redeemed: +" .. BigNum.format(BigNum.fromNumber(reward)) .. " Cash!")
+			refreshAttributes(player)
+		end
+		return
+	end
 	local fn = ACTIONS[actionName]
 	if fn then fn(player) end
 end)
@@ -1028,7 +1279,10 @@ getStateRemote.OnServerInvoke = function(player)
 		Lifetime = BigNum.format(p.Lifetime),
 		stations = p.stations, maxStations = maxStations(p), tier = p.tier,
 		snack = p.snack, cleaner = p.cleaner, tech = p.tech, manager = p.manager,
-		stars = p.stars,
+		stars = p.stars, expand = p.expand,
+		dailyReady = os.time() - (p.lastDaily or 0) >= 20 * 3600,
+		lifetimeExp = p.Lifetime.e or 0, lifetimeMant = p.Lifetime.m or 0,
+		passes = p.passes,
 		costStation = BigNum.format(Config.StationCost(p.stations)),
 		costUpgrade = BigNum.format(Config.UpgradeAllCost(p.stations, p.tier)),
 		costExpand = BigNum.format(BigNum.mulNumber(BigNum.fromNumber(Config.EXPAND_COST), (p.expand + 1) * 4)),
@@ -1044,7 +1298,7 @@ local function savePlayer(player)
 		Cash = BigNum.serialize(p.Cash), Register = BigNum.serialize(p.Register), Lifetime = BigNum.serialize(p.Lifetime),
 		stations = p.stations, tier = p.tier, expand = p.expand, snack = p.snack,
 		cleaner = p.cleaner, tech = p.tech, manager = p.manager, stars = p.stars,
-		lastDaily = p.lastDaily, passes = p.passes,
+		lastDaily = p.lastDaily, passes = p.passes, codes = p.redeemed,
 		incomeSnap = BigNum.serialize(Config.IncomePerMinute(economyView(p))),
 		lastSeen = os.time(),
 	}
@@ -1074,6 +1328,7 @@ local function loadPlayer(player)
 			p.stars = data.stars or 0
 			p.lastDaily = data.lastDaily or 0
 			p.passes = data.passes or p.passes
+			p.redeemed = data.codes or {}
 			-- offline earnings, capped at 12h
 			if data.lastSeen and data.incomeSnap then
 				local elapsed = math.min(os.time() - data.lastSeen, Config.OFFLINE_CAP_SECONDS)
@@ -1159,239 +1414,1178 @@ game:BindToClose(function()
 	for player, _ in pairs(profiles) do savePlayer(player) end
 end)
 
-print("[PixelCafe] Server loaded - 8-plot cafe street ready")
+print("[PixelCafe] Server loaded - 12-plot city ready")
+
+-- ================= COMPETITIONS (center-city Orb Rush) =================
+local ARENA_CENTER = cityInfo.arenaCenter
+local compState = { active = false, endsAt = 0, nextAt = os.time() + 45, scores = {}, orbs = {} }
+local function setCompSign(text)
+	local gui = cityInfo.compSign and cityInfo.compSign:FindFirstChildWhichIsA("SurfaceGui")
+	local l = gui and gui:FindFirstChildWhichIsA("TextLabel")
+	if l then l.Text = text end
+end
+local function giveCash(player, amount)
+	local p = profiles[player]
+	if not p then return end
+	p.Cash = BigNum.add(p.Cash, amount)
+	p.Lifetime = BigNum.add(p.Lifetime, amount)
+	refreshAttributes(player)
+end
+local spawnOrb -- forward declaration
+local function onOrbTouch(orb, other)
+	local character = other and other.Parent
+	local plr = character and Players:GetPlayerFromCharacter(character)
+	if not plr or not compState.active then return end
+	compState.scores[plr] = (compState.scores[plr] or 0) + 1
+	notify(plr, string.format("Orb! %d collected", compState.scores[plr]))
+	local i = table.find(compState.orbs, orb)
+	if i then table.remove(compState.orbs, i) end
+	orb:Destroy()
+	spawnOrb()
+end
+spawnOrb = function()
+	local ang = math.random() * math.pi * 2
+	local r = math.random(8, 24)
+	local pos = Vector3.new(ARENA_CENTER.X + math.cos(ang) * r, 3.5, ARENA_CENTER.Z + math.sin(ang) * r * 0.6)
+	local orb = Instance.new("Part")
+	orb.Name = "CompOrb"
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(2.4, 2.4, 2.4)
+	orb.CFrame = CFrame.new(pos)
+	orb.Color = Color3.fromRGB(255, 210, 60)
+	orb.Material = Enum.Material.Neon
+	orb.Anchored = true
+	orb.CanCollide = false
+	orb.Parent = cityInfo.orbFolder
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 210, 60)
+	pl.Range = 18
+	pl.Brightness = 2
+	pl.Parent = orb
+	orb.Touched:Connect(function(other) onOrbTouch(orb, other) end)
+	table.insert(compState.orbs, orb)
+end
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local now = os.time()
+		if not compState.active and now >= compState.nextAt then
+			compState.active = true
+			compState.endsAt = now + Config.COMPETITION_DURATION
+			compState.scores = {}
+			for _ = 1, Config.COMPETITION_ORBS do spawnOrb() end
+			for plr in pairs(profiles) do
+				notify(plr, "ORB RUSH at the Esports Arena! Grab the gold orbs!")
+			end
+		elseif compState.active and now < compState.endsAt then
+			setCompSign(string.format("ORB RUSH! %d s LEFT", compState.endsAt - now))
+		elseif compState.active then
+			compState.active = false
+			compState.nextAt = now + Config.COMPETITION_INTERVAL
+			for _, orb in ipairs(compState.orbs) do orb:Destroy() end
+			compState.orbs = {}
+			local best, bestN = nil, 0
+			for plr, n in pairs(compState.scores) do
+				if n > bestN then best, bestN = plr, n end
+				if n > 0 then giveCash(plr, BigNum.fromNumber(5000 * n)) end
+			end
+			if best then
+				for plr in pairs(profiles) do
+					notify(plr, string.format("%s won Orb Rush with %d orbs!", best.DisplayName, bestN))
+				end
+				giveCash(best, BigNum.fromNumber(50000))
+			end
+		else
+			setCompSign(string.format("NEXT ORB RUSH IN %d s", math.max(0, compState.nextAt - now)))
+		end
+	end
+end)
+
+-- ================= ADMIN (owner only) =================
+Players.PlayerAdded:Connect(function(plr)
+	while profiles[plr] == nil and plr.Parent == Players do task.wait(0.2) end
+	if profiles[plr] == nil then return end
+	if Config.IsAdmin(plr) then
+		adminToggleRemote:FireClient(plr, true)
+		notify(plr, "Welcome, owner! Admin panel unlocked (ADMIN button).")
+	end
+end)
+adminActionRemote.OnServerEvent:Connect(function(plr, action, value)
+	if not Config.IsAdmin(plr) then return end
+	local p = profiles[plr]
+	if not p then return end
+	if action == "Cash10K" then giveCash(plr, BigNum.fromNumber(10000)) notify(plr, "+10K Cash (admin)")
+	elseif action == "Cash1M" then giveCash(plr, BigNum.fromNumber(1000000)) notify(plr, "+1M Cash (admin)")
+	elseif action == "Star" then
+		p.stars = p.stars + 1
+		notify(plr, "+1 Franchise Star (admin)")
+	elseif action == "FillStations" then
+		p.stations = math.min(maxStations(p), p.stations + 6)
+		rebuildStations(plr)
+		notify(plr, "Stations boosted (admin)")
+	elseif action == "StartComp" then
+		compState.nextAt = os.time()
+		notify(plr, "Competition starting...")
+	elseif action == "Announce" and type(value) == "string" then
+		for p2 in pairs(profiles) do notify(p2, "ANNOUNCEMENT: " .. value:sub(1, 120)) end
+	elseif action == "Speed" then
+		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = hum.WalkSpeed >= 32 and 16 or 32 end
+	end
+	refreshAttributes(plr)
+end)
+]]></string>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="8">
+      <Properties>
+        <string name="Name">PeopleBuilder</string>
+        <string name="Source"><![CDATA[-- PeopleBuilder: articulated part-based people (customers & staff)
+-- with accessories. The server animation loop poses them every frame:
+-- walk swing, bob, sitting pose. No Humanoid needed.
+local PeopleBuilder = {}
+
+local function part(parent, name, size, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = CFrame.new()
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CanCollide = false
+	p.Parent = parent
+	return p
+end
+
+local SKIN = { Color3.fromRGB(232, 190, 155), Color3.fromRGB(190, 140, 105), Color3.fromRGB(140, 95, 65), Color3.fromRGB(250, 215, 180) }
+local SHIRT = { Color3.fromRGB(230, 80, 80), Color3.fromRGB(70, 140, 255), Color3.fromRGB(80, 210, 130), Color3.fromRGB(255, 190, 60), Color3.fromRGB(170, 90, 255), Color3.fromRGB(255, 120, 180), Color3.fromRGB(40, 200, 210) }
+local HAIR_STYLE = { "Flat", "Spiky", "Bun", "Cap", "Mohawk" }
+
+function PeopleBuilder.BuildPerson(parent, name, isStaff)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	local skin = SKIN[math.random(1, #SKIN)]
+	local shirt = isStaff and Color3.fromRGB(0, 170, 140) or SHIRT[math.random(1, #SHIRT)]
+	local pants = Color3.fromRGB(math.random(30, 70), math.random(30, 70), math.random(45, 95))
+	local hairColor = Color3.fromRGB(math.random(20, 90), math.random(15, 60), math.random(8, 40))
+	local rig = {}
+	rig.Torso = part(model, "Torso", Vector3.new(2.05, 2.3, 1.05), shirt)
+	-- shirt pocket stripe so torsos do not read as plain blocks
+	rig.Stripe = part(model, "Stripe", Vector3.new(2.1, 0.35, 1.1), Color3.fromRGB(255, 255, 255))
+	rig.Head = part(model, "Head", Vector3.new(1.45, 1.45, 1.35), skin)
+	rig.EyeL = part(model, "EyeL", Vector3.new(0.16, 0.22, 0.08), Color3.fromRGB(15, 15, 18))
+	rig.EyeR = part(model, "EyeR", Vector3.new(0.16, 0.22, 0.08), Color3.fromRGB(15, 15, 18))
+	rig.Smile = part(model, "Smile", Vector3.new(0.55, 0.09, 0.08), Color3.fromRGB(120, 60, 50))
+	rig.ArmL = part(model, "ArmL", Vector3.new(0.62, 2.1, 0.7), shirt)
+	rig.ArmR = part(model, "ArmR", Vector3.new(0.62, 2.1, 0.7), shirt)
+	rig.HandL = part(model, "HandL", Vector3.new(0.58, 0.55, 0.62), skin)
+	rig.HandR = part(model, "HandR", Vector3.new(0.58, 0.55, 0.62), skin)
+	rig.LegL = part(model, "LegL", Vector3.new(0.78, 2.1, 0.85), pants)
+	rig.LegR = part(model, "LegR", Vector3.new(0.78, 2.1, 0.85), pants)
+	rig.ShoeL = part(model, "ShoeL", Vector3.new(0.84, 0.35, 1.15), Color3.fromRGB(25, 26, 34))
+	rig.ShoeR = part(model, "ShoeR", Vector3.new(0.84, 0.35, 1.15), Color3.fromRGB(25, 26, 34))
+
+	local style = isStaff and "Cap" or HAIR_STYLE[math.random(1, #HAIR_STYLE)]
+	if style == "Flat" then
+		rig.Hair = part(model, "Hair", Vector3.new(1.55, 0.45, 1.45), hairColor)
+	elseif style == "Spiky" then
+		rig.Hair = part(model, "Hair", Vector3.new(1.5, 0.7, 1.4), hairColor)
+		rig.Spike = part(model, "Spike", Vector3.new(0.5, 0.55, 1.2), hairColor)
+	elseif style == "Bun" then
+		rig.Hair = part(model, "Hair", Vector3.new(1.55, 0.4, 1.45), hairColor)
+		rig.Bun = part(model, "Bun", Vector3.new(0.62, 0.62, 0.62), hairColor, Enum.Material.SmoothPlastic)
+		rig.Bun.Shape = Enum.PartType.Ball
+	elseif style == "Mohawk" then
+		rig.Hair = part(model, "Hair", Vector3.new(0.45, 0.8, 1.45), Color3.fromRGB(255, 70, 160))
+	else -- Cap
+		rig.Hair = part(model, "Hair", Vector3.new(1.58, 0.28, 1.5), isStaff and Color3.fromRGB(0, 120, 100) or hairColor)
+		rig.CapBrim = part(model, "CapBrim", Vector3.new(1.5, 0.14, 0.8), rig.Hair.Color)
+	end
+	if isStaff then
+		rig.Badge = part(model, "Badge", Vector3.new(0.4, 0.5, 0.1), Color3.fromRGB(255, 220, 90), Enum.Material.Neon)
+	end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "NameGui"
+	gui.Size = UDim2.fromOffset(190, 46)
+	gui.StudsOffset = Vector3.new(0, 3.8, 0)
+	gui.LightInfluence = 0
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 20
+	l.TextColor3 = Color3.fromRGB(255, 255, 255)
+	l.TextStrokeTransparency = 0.35
+	l.Text = (isStaff and "⭐ " or "") .. name
+	l.Parent = gui
+	gui.Parent = rig.Head
+	return { model = model, rig = rig }
+end
+
+function PeopleBuilder.Pose(person, cf, phase, sitting)
+	local rig = person.rig
+	local swing = sitting and 0 or math.sin(phase) * 0.55
+	rig.Torso.CFrame = cf
+	rig.Stripe.CFrame = cf * CFrame.new(0, 0.55, 0)
+	rig.Head.CFrame = cf * CFrame.new(0, 1.95, 0)
+	rig.EyeL.CFrame = cf * CFrame.new(-0.32, 2.02, -0.69)
+	rig.EyeR.CFrame = cf * CFrame.new(0.32, 2.02, -0.69)
+	rig.Smile.CFrame = cf * CFrame.new(0, 1.68, -0.69)
+	if rig.Hair then
+		local hy = rig.Hair.Name == "Hair" and 2.78 or 2.78
+		rig.Hair.CFrame = cf * CFrame.new(0, hy, 0)
+	end
+	if rig.Spike then rig.Spike.CFrame = cf * CFrame.new(0, 3.35, 0) end
+	if rig.Bun then rig.Bun.CFrame = cf * CFrame.new(0, 3.15, 0.45) end
+	if rig.CapBrim then rig.CapBrim.CFrame = cf * CFrame.new(0, 2.78, -0.95) end
+	if rig.Badge then rig.Badge.CFrame = cf * CFrame.new(0.6, 0.35, -0.56) end
+	-- arms from shoulders, hands follow
+	rig.ArmL.CFrame = cf * CFrame.new(-1.35, 0.95, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
+	rig.ArmR.CFrame = cf * CFrame.new(1.35, 0.95, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
+	rig.HandL.CFrame = cf * CFrame.new(-1.35, 0.95, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -2.3, 0)
+	rig.HandR.CFrame = cf * CFrame.new(1.35, 0.95, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -2.3, 0)
+	if sitting then
+		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
+		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
+		rig.ShoeL.CFrame = cf * CFrame.new(-0.52, -1.55, -1.75)
+		rig.ShoeR.CFrame = cf * CFrame.new(0.52, -1.55, -1.75)
+		-- hands rest toward the keyboard
+		rig.HandL.CFrame = cf * CFrame.new(-0.8, -0.5, -1.15)
+		rig.HandR.CFrame = cf * CFrame.new(0.8, -0.5, -1.15)
+	else
+		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
+		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
+		rig.ShoeL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -2.25, -0.12)
+		rig.ShoeR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -2.25, -0.12)
+	end
+end
+
+return PeopleBuilder
 ]]></string>
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="7">
+  <Item class="StarterPlayer" referent="9">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="8">
+    <Item class="StarterPlayerScripts" referent="10">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="9">
+      <Item class="LocalScript" referent="11">
         <Properties>
           <string name="Name">Main</string>
           <string name="Source"><![CDATA[-- ============================================================
--- PIXEL CAFE TYCOON - CLIENT (UI)
--- Top resource bar, action buttons, shop/management panel,
--- toast notifications. All money decisions happen server-side.
+-- PIXEL CAFE TYCOON v2 - CLIENT
+-- Tycoon-style HUD (top currency, side rails, bottom bars) +
+-- tabbed panels. All money decisions happen server-side; this
+-- script only displays state and forwards button presses.
 -- ============================================================
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-
 local remotes = ReplicatedStorage:WaitForChild("CafeRemotes")
 local actionRemote = remotes:WaitForChild("Action")
 local notifyRemote = remotes:WaitForChild("Notify")
 local getStateRemote = remotes:WaitForChild("GetState")
+local adminToggleRemote = remotes:WaitForChild("AdminToggle")
+local adminActionRemote = remotes:WaitForChild("AdminAction")
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "CafeUI"
-gui.ResetOnSpawn = false
-gui.Parent = playerGui
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local UIMods = script.Parent:WaitForChild("ui")
+local UITheme = require(UIMods:WaitForChild("UITheme"))
+local HUD = require(UIMods:WaitForChild("HUD"))
+local PanelsModule = require(UIMods:WaitForChild("Panels"))
+local Colors = UITheme.Colors
 
-local function mkLabel(parent, size, pos, textSize, color, bgTransparency)
+local screen = Instance.new("ScreenGui")
+screen.Name = "CafeGui"
+screen.ResetOnSpawn = false
+screen.DisplayOrder = 10
+screen.Parent = player:WaitForChild("PlayerGui")
+
+local h = HUD.Build(screen)
+local panels = PanelsModule.Build(screen)
+
+-- ---------------- notice / toast ----------------
+local noticeToken = 0
+local function showNotice(text)
+	h.notice.Text = text
+	noticeToken = noticeToken + 1
+	local my = noticeToken
+	task.delay(4, function()
+		if noticeToken == my then h.notice.Text = "" end
+	end)
+end
+notifyRemote.OnClientEvent:Connect(showNotice)
+
+-- ---------------- manage rows ----------------
+local function rowsOf(tab)
+	return panels.tabPages[tab]:FindFirstChild("Rows")
+end
+local function makeRow(tab, title)
+	local r = PanelsModule.MakeRow(rowsOf(tab), title, "")
+	return r
+end
+
+local stationInfo = makeRow("Stations", "Your Stations")
+stationInfo.btn.Visible = false
+local buyStation = makeRow("Stations", "Buy Gaming Station")
+local tierUpgrade = makeRow("Stations", "Upgrade ALL PCs")
+
+local snackRow = makeRow("Upgrades", "Snack Bar")
+local expandRow = makeRow("Upgrades", "Expand Cafe")
+
+local cleanerRow = makeRow("Staff", "Cleaner")
+local techRow = makeRow("Staff", "Technician")
+local managerRow = makeRow("Staff", "Manager")
+
+local dailyRow = makeRow("Rewards", "Daily Reward")
+local compRow = makeRow("Rewards", "Orb Rush (Arena event)")
+compRow.btn.Visible = false
+compRow.sub.Text = "auto events at the Esports Arena - grab gold orbs!"
+
+local function fire(action)
+	actionRemote:FireServer(action)
+end
+buyStation.btn.MouseButton1Click:Connect(function() fire("BuyStation") end)
+tierUpgrade.btn.MouseButton1Click:Connect(function() fire("Upgrade") end)
+snackRow.btn.MouseButton1Click:Connect(function() fire("Snack") end)
+expandRow.btn.MouseButton1Click:Connect(function() fire("Expand") end)
+cleanerRow.btn.MouseButton1Click:Connect(function() fire("Cleaner") end)
+techRow.btn.MouseButton1Click:Connect(function() fire("Tech") end)
+managerRow.btn.MouseButton1Click:Connect(function() fire("Manager") end)
+dailyRow.btn.MouseButton1Click:Connect(function() fire("Daily") end)
+h.collectBtn.MouseButton1Click:Connect(function() fire("Collect") end)
+
+-- ---------------- franchise (rebirth) ----------------
+local franchise = UITheme.panel(screen, "FranchisePanel", "Franchise (Rebirth)", "reset your cafe for permanent stars", UDim2.fromOffset(600, 400))
+franchise.Position = UDim2.new(0.5, -300, 0.5, -200)
+local frRow = PanelsModule.MakeRow(franchise, "Franchise", "")
+frRow.frame.Size = UDim2.new(1, -28, 0, 120)
+frRow.frame.Position = UDim2.fromOffset(14, 90)
+frRow.btn.Text = "FRANCHISE"
+frRow.btn.MouseButton1Click:Connect(function() fire("Rebirth") end)
+franchise.Close.MouseButton1Click:Connect(function() franchise.Visible = false end)
+local fNote = UITheme.label(franchise:FindFirstChild("StatusBar"), "each star = +50% ALL earnings, forever", 16, Colors.Gold, true)
+fNote.Position = UDim2.fromOffset(16, 0)
+fNote.Size = UDim2.new(1, -32, 1, 0)
+
+-- ---------------- shop (game passes) ----------------
+local PASS_INFO = {
+	DoubleCash = { title = "2x Cash", sub = "double ALL earnings, forever" },
+	AutoCollect = { title = "Auto Collect", sub = "register empties itself into your cash" },
+	VIP = { title = "VIP", sub = "+50% earnings and golden cafe glow" },
+}
+local passRows = {}
+for i, key in ipairs({ "DoubleCash", "AutoCollect", "VIP" }) do
+	local info = PASS_INFO[key]
+	local r = PanelsModule.MakeRow(panels.shopRows, info.title, info.sub)
+	r.frame.LayoutOrder = i
+	r.btn.Text = "SOON"
+	passRows[key] = r
+	r.btn.MouseButton1Click:Connect(function()
+		local id = Config.PASSES[key]
+		if id and id > 0 then
+			MarketplaceService:PromptGamePassPurchase(player, id)
+		else
+			showNotice("Passes launch soon - the owner is setting them up!")
+		end
+	end)
+end
+
+-- ---------------- codes ----------------
+local codesPanel = UITheme.panel(screen, "CodesPanel", "Redeem Code", "secret codes = free cash", UDim2.fromOffset(520, 300))
+codesPanel.Position = UDim2.new(0.5, -260, 0.5, -150)
+local codeBox = Instance.new("TextBox")
+codeBox.Name = "CodeBox"
+codeBox.PlaceholderText = "type code here..."
+codeBox.Text = ""
+codeBox.Font = Enum.Font.GothamBold
+codeBox.TextSize = 22
+codeBox.TextColor3 = Colors.White
+codeBox.BackgroundColor3 = Colors.BG
+codeBox.Size = UDim2.new(1, -28, 0, 58)
+codeBox.Position = UDim2.fromOffset(14, 96)
+codeBox.Parent = codesPanel
+UITheme.corner(codeBox, 12)
+local redeemBtn = Instance.new("TextButton")
+redeemBtn.Name = "Redeem"
+redeemBtn.Text = "REDEEM"
+redeemBtn.Font = Enum.Font.GothamBold
+redeemBtn.TextSize = 20
+redeemBtn.TextColor3 = Colors.White
+redeemBtn.BackgroundColor3 = Colors.Purple
+redeemBtn.Size = UDim2.fromOffset(220, 54)
+redeemBtn.Position = UDim2.new(0.5, -110, 1, -120)
+redeemBtn.Parent = codesPanel
+UITheme.corner(redeemBtn, 12)
+codesPanel.Close.MouseButton1Click:Connect(function() codesPanel.Visible = false end)
+redeemBtn.MouseButton1Click:Connect(function()
+	if codeBox.Text ~= "" then
+		actionRemote:FireServer("Redeem", codeBox.Text)
+		codeBox.Text = ""
+	end
+end)
+
+-- ---------------- settings ----------------
+local touchRow = PanelsModule.MakeRow(panels.settingsBody, "Touch movement keys", "on-screen arrows for phones")
+touchRow.btn.Text = "OFF"
+local aboutRow = PanelsModule.MakeRow(panels.settingsBody, "PIXEL CAFE TYCOON v2.0", "city - arena events - 12 player cafes")
+aboutRow.btn.Visible = false
+
+-- touch D-pad
+local pad = Instance.new("Frame")
+pad.Name = "TouchPad"
+pad.BackgroundTransparency = 1
+pad.Size = UDim2.fromOffset(190, 190)
+pad.Position = UDim2.new(0, 16, 1, -290)
+pad.Visible = false
+pad.Parent = screen
+local keys = { fwd = false, back = false, left = false, right = false }
+local function padKey(name, txt, x, y, key)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Text = txt
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 24
+	b.TextColor3 = Colors.White
+	b.BackgroundColor3 = Colors.Panel
+	b.BackgroundTransparency = 0.25
+	b.Size = UDim2.fromOffset(58, 58)
+	b.Position = UDim2.new(0, x, 0, y)
+	b.Parent = pad
+	UITheme.corner(b, 12)
+	b.MouseButton1Down:Connect(function() keys[key] = true end)
+	b.MouseButton1Up:Connect(function() keys[key] = false end)
+	b.MouseLeave:Connect(function() keys[key] = false end)
+end
+padKey("Up", "^", 66, 0, "fwd")
+padKey("Left", "<", 0, 66, "left")
+padKey("Right", ">", 132, 66, "right")
+padKey("Down", "v", 66, 132, "back")
+touchRow.btn.MouseButton1Click:Connect(function()
+	pad.Visible = not pad.Visible
+	touchRow.btn.Text = pad.Visible and "ON" or "OFF"
+end)
+RunService.RenderStepped:Connect(function()
+	if not pad.Visible then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local cam = workspace.CurrentCamera
+	if not hum or not cam then return end
+	local f = cam.CFrame.LookVector
+	local r = cam.CFrame.RightVector
+	local dir = Vector3.new(0, 0, 0)
+	if keys.fwd then dir = dir + f end
+	if keys.back then dir = dir - f end
+	if keys.right then dir = dir + r end
+	if keys.left then dir = dir - r end
+	dir = Vector3.new(dir.X, 0, dir.Z)
+	if dir.Magnitude > 0 then hum:Move(dir.Unit, false) end
+end)
+
+-- ---------------- admin panel (owner only) ----------------
+local adminRemote = adminActionRemote
+local function adminSection(titleText)
+	local sec = Instance.new("Frame")
+	sec.Name = "Section"
+	sec.BackgroundTransparency = 1
+	sec.Size = UDim2.new(1, 0, 0, 56)
+	sec.Parent = panels.adminBody
+	local header = Instance.new("TextButton")
+	header.Name = "Header"
+	header.BackgroundColor3 = Colors.PanelLight
+	header.Size = UDim2.new(1, 0, 0, 50)
+	header.Text = ""
+	header.Parent = sec
+	UITheme.corner(header, 10)
+	local hl = UITheme.label(header, "+  " .. titleText, 19, Colors.White, true)
+	hl.Position = UDim2.fromOffset(14, 0)
+	hl.Size = UDim2.new(1, -28, 1, 0)
+	local body = Instance.new("Frame")
+	body.Name = "Body"
+	body.BackgroundTransparency = 1
+	body.Size = UDim2.new(1, 0, 0, 100)
+	body.Position = UDim2.new(0, 0, 0, 56)
+	body.Visible = false
+	body.Parent = sec
+	local bl = Instance.new("UIListLayout")
+	bl.Padding = UDim.new(0, 8)
+	bl.Parent = body
+	header.MouseButton1Click:Connect(function()
+		body.Visible = not body.Visible
+		sec.Size = UDim2.new(1, 0, 0, body.Visible and 160 or 56)
+		hl.Text = (body.Visible and "-  " or "+  ") .. titleText
+	end)
+	return body
+end
+local function adminButton(parent, text, color, fn)
+	local b = Instance.new("TextButton")
+	b.Text = text
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 18
+	b.TextColor3 = Colors.White
+	b.BackgroundColor3 = color
+	b.Size = UDim2.new(1, 0, 0, 44)
+	b.Parent = parent
+	UITheme.corner(b, 10)
+	b.MouseButton1Click:Connect(fn)
+	return b
+end
+local cashSec = adminSection("Cash")
+adminButton(cashSec, "+$10K", Colors.GreenDark, function() adminRemote:FireServer("Cash10K") end)
+adminButton(cashSec, "+$1M", Colors.GreenDark, function() adminRemote:FireServer("Cash1M") end)
+local cafeSec = adminSection("Cafe")
+adminButton(cafeSec, "+6 Stations", Colors.Blue, function() adminRemote:FireServer("FillStations") end)
+adminButton(cafeSec, "+1 Star", Colors.Blue, function() adminRemote:FireServer("Star") end)
+local worldSec = adminSection("World")
+adminButton(worldSec, "Start Orb Rush now", Colors.Purple, function() adminRemote:FireServer("StartComp") end)
+adminButton(worldSec, "Toggle speed x2", Colors.Purple, function() adminRemote:FireServer("Speed") end)
+local annSec = adminSection("Announce")
+local annBox = Instance.new("TextBox")
+annBox.PlaceholderText = "announcement text..."
+annBox.Text = ""
+annBox.Font = Enum.Font.Gotham
+annBox.TextSize = 18
+annBox.TextColor3 = Colors.White
+annBox.BackgroundColor3 = Colors.BG
+annBox.Size = UDim2.new(1, 0, 0, 44)
+annBox.Parent = annSec
+UITheme.corner(annBox, 10)
+adminButton(annSec, "SEND TO EVERYONE", Colors.Red, function()
+	if annBox.Text ~= "" then
+		adminRemote:FireServer("Announce", annBox.Text)
+		annBox.Text = ""
+	end
+end)
+adminToggleRemote.OnClientEvent:Connect(function(on)
+	h.adminBtn.Visible = on == true
+end)
+
+-- ---------------- panel open/close wiring ----------------
+local allPanels = { panels.manage, panels.shop, franchise, codesPanel, panels.settings, panels.admin }
+local function togglePanel(target)
+	local willShow = not target.Visible
+	for _, f in ipairs(allPanels) do f.Visible = false end
+	target.Visible = willShow
+end
+h.shopBtn.MouseButton1Click:Connect(function() togglePanel(panels.shop) end)
+h.manageBtn.MouseButton1Click:Connect(function() togglePanel(panels.manage); panels.selectTab("Stations") end)
+h.expandBtn.MouseButton1Click:Connect(function() togglePanel(panels.manage); panels.selectTab("Upgrades") end)
+h.codesBtn.MouseButton1Click:Connect(function() togglePanel(codesPanel) end)
+h.franchiseBtn.MouseButton1Click:Connect(function() togglePanel(franchise) end)
+h.vipBtn.MouseButton1Click:Connect(function() togglePanel(panels.shop) end)
+h.settingsBtn.MouseButton1Click:Connect(function() togglePanel(panels.settings) end)
+h.adminBtn.MouseButton1Click:Connect(function() togglePanel(panels.admin) end)
+h.teleportBtn.MouseButton1Click:Connect(function()
+	local cx = player:GetAttribute("CafeX")
+	local cz = player:GetAttribute("CafeZ")
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if cx and hrp then
+		hrp.CFrame = CFrame.new(cx, 4, cz + 32)
+	else
+		showNotice("Your cafe is still loading...")
+	end
+end)
+actionRemote.OnClientEvent:Connect(function(msg)
+	if msg == "__openShop" then
+		for _, f in ipairs(allPanels) do f.Visible = false end
+		panels.manage.Visible = true
+		panels.selectTab("Stations")
+	end
+end)
+
+-- ---------------- state refresh ----------------
+local function ownedRow(r, owned, priceText, title, sub)
+	r.title.Text = title
+	r.sub.Text = sub
+	if owned then
+		r.btn.Text = "OWNED"
+		r.btn.BackgroundColor3 = Colors.Panel
+	else
+		r.btn.Text = priceText
+		r.btn.BackgroundColor3 = Colors.Green
+	end
+end
+
+local function refresh()
+	local ok, st = pcall(function() return getStateRemote:InvokeServer() end)
+	if not ok or not st or not st.Cash then return end
+	h.cashLabel.Text = "$" .. st.Cash
+	h.incomeLabel.Text = "$" .. st.IncomePerMin .. " / min"
+	h.starLabel.Text = string.format("Stars %d  x%.1f earnings", st.stars, 1 + st.stars * 0.5)
+	h.regLabel.Text = "REGISTER $" .. st.Register .. " / $" .. st.RegisterCap
+	panels.manageCash.Text = "Cash: $" .. st.Cash
+	panels.shopCash.Text = "Cash: $" .. st.Cash
+
+	stationInfo.title.Text = string.format("Stations: %d / %d   -   PC Tier %d", st.stations, st.maxStations, st.tier)
+	stationInfo.sub.Text = "each station earns while a customer sits there"
+	buyStation.title.Text = "Buy Gaming Station"
+	buyStation.sub.Text = st.stations >= st.maxStations and "expand the cafe to fit more!" or "more stations = more customers paying"
+	buyStation.btn.Text = st.stations >= st.maxStations and "MAX" or ("$" .. st.costStation)
+	tierUpgrade.title.Text = "Upgrade ALL PCs"
+	tierUpgrade.sub.Text = st.tier >= 7 and "reality-bending tier reached!" or string.format("tier %d -> %d  (x1.85 income)", st.tier, st.tier + 1)
+	tierUpgrade.btn.Text = st.tier >= 7 and "MAX" or ("$" .. st.costUpgrade)
+
+	ownedRow(snackRow, st.snack, "$" .. "2.5K", "Snack Bar", "snacks and drinks: x1.5 ALL income")
+	expandRow.title.Text = "Expand Cafe"
+	expandRow.sub.Text = st.expand >= 2 and "fully expanded - 18 stations max" or string.format("unlocks +6 station slots (now %d max)", st.maxStations)
+	expandRow.btn.Text = st.expand >= 2 and "MAX" or ("$" .. st.costExpand)
+	expandRow.btn.BackgroundColor3 = st.expand >= 2 and Colors.Panel or Colors.Green
+
+	ownedRow(cleanerRow, st.cleaner, "$5K", "Cleaner Kim", "tidy cafe: +20% income")
+	ownedRow(techRow, st.tech, "$12K", "Technician Ravi", "+25% income, auto-repairs PCs")
+	ownedRow(managerRow, st.manager, "$30K", "Manager Ada", "+40% income, register cap x5")
+	dailyRow.title.Text = "Daily Reward"
+	dailyRow.sub.Text = st.dailyReady and "your free cash is ready!" or "come back later for free cash"
+	dailyRow.btn.Text = st.dailyReady and "CLAIM!" or "WAIT"
+	dailyRow.btn.BackgroundColor3 = st.dailyReady and Colors.Green or Colors.Panel
+
+	frRow.title.Text = string.format("Franchise Stars: %d", st.stars)
+	frRow.sub.Text = string.format("lifetime $%s  -  needs $%s for next star", st.Lifetime, st.rebirthReq)
+	frRow.btn.BackgroundColor3 = Colors.Red
+
+	for key, r in pairs(passRows) do
+		local owned = st.passes and st.passes[key]
+		local id = Config.PASSES[key]
+		r.btn.Text = owned and "OWNED" or (id and id > 0 and "BUY" or "SOON")
+		r.btn.BackgroundColor3 = owned and Colors.Panel or Colors.Gold
+		r.btn.TextColor3 = owned and Colors.White or Color3.fromRGB(40, 32, 0)
+	end
+
+	-- cafe level from lifetime earnings (powers of 10)
+	local e = st.lifetimeExp or 0
+	local m = st.lifetimeMant or 0
+	local level = 1 + math.max(0, e)
+	local frac = m > 0 and math.log10(math.max(1, m)) or 0
+	h.levelLabel.Text = "LV " .. level
+	h.xpFill.Size = UDim2.new(math.clamp(frac, 0, 1), 0, 1, 0)
+	h.xpText.Text = "lifetime $" .. st.Lifetime
+end
+
+task.spawn(function()
+	while true do
+		refresh()
+		task.wait(2)
+	end
+end)
+showNotice("Welcome to Pixel Cafe Tycoon v2! Your cafe is on Cafe Row (north).")
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Folder" referent="12">
+        <Properties>
+          <string name="Name">ui</string>
+        </Properties>
+        <Item class="ModuleScript" referent="13">
+          <Properties>
+            <string name="Name">HUD</string>
+            <string name="Source"><![CDATA[-- HUD: the always-on tycoon layout.
+-- TOP: currency pills. LEFT RAIL: big menu buttons.
+-- RIGHT RAIL: franchise / VIP. BOTTOM: register + level/XP bar.
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
+local Colors = UITheme.Colors
+
+local HUD = {}
+
+function HUD.Build(screen)
+	local h = {}
+
+	-- ===== top-centre currency pills =====
+	local topBar = Instance.new("Frame")
+	topBar.Name = "TopBar"
+	topBar.BackgroundTransparency = 1
+	topBar.Size = UDim2.new(0, 620, 0, 64)
+	topBar.Position = UDim2.new(0.5, -310, 0, 10)
+	topBar.Parent = screen
+
+	local cashPill = Instance.new("Frame")
+	cashPill.Name = "CashPill"
+	cashPill.BackgroundColor3 = Colors.BG
+	cashPill.Size = UDim2.fromOffset(330, 58)
+	cashPill.Position = UDim2.new(0, 0, 0, 0)
+	cashPill.Parent = topBar
+	UITheme.corner(cashPill, 18)
+	UITheme.stroke(cashPill, Colors.Green, 3)
+	h.cashLabel = UITheme.label(cashPill, "💵 $500", 26, Colors.White, true, Enum.TextXAlignment.Center)
+	h.cashLabel.Size = UDim2.new(1, 0, 1, 0)
+	local income = UITheme.label(cashPill, "", 14, Colors.Dim, false, Enum.TextXAlignment.Center)
+	income.Name = "IncomeLabel"
+	income.Position = UDim2.new(0, 0, 1, -20)
+	income.Size = UDim2.new(1, 0, 0, 18)
+	h.incomeLabel = income
+
+	local starPill = Instance.new("Frame")
+	starPill.Name = "StarPill"
+	starPill.BackgroundColor3 = Colors.BG
+	starPill.Size = UDim2.fromOffset(270, 58)
+	starPill.Position = UDim2.new(1, -270, 0, 0)
+	starPill.Parent = topBar
+	UITheme.corner(starPill, 18)
+	UITheme.stroke(starPill, Colors.Gold, 3)
+	h.starLabel = UITheme.label(starPill, "⭐ 0  ×1.0 earnings", 20, Colors.White, true, Enum.TextXAlignment.Center)
+	h.starLabel.Size = UDim2.fromScale(1, 1)
+
+	-- ===== left rail (main menus) =====
+	local rail = Instance.new("Frame")
+	rail.Name = "LeftRail"
+	rail.BackgroundTransparency = 1
+	rail.Size = UDim2.fromOffset(92, 470)
+	rail.Position = UDim2.new(0, 12, 0.5, -235)
+	rail.Parent = screen
+	local lay = Instance.new("UIListLayout")
+	lay.Padding = UDim.new(0, 10)
+	lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	lay.Parent = rail
+	h.shopBtn = UITheme.button(rail, "ShopBtn", "🛒", "SHOP", Colors.Green)
+	h.manageBtn = UITheme.button(rail, "ManageBtn", "💻", "MANAGE", Colors.Orange)
+	h.expandBtn = UITheme.button(rail, "ExpandBtn", "🏗️", "EXPAND", Colors.Blue)
+	h.codesBtn = UITheme.button(rail, "CodesBtn", "🎁", "CODES", Colors.Purple)
+	h.adminBtn = UITheme.button(rail, "AdminBtn", "👑", "ADMIN", Colors.Gold)
+	h.adminBtn.Visible = false
+
+	-- ===== right rail =====
+	local rrail = Instance.new("Frame")
+	rrail.Name = "RightRail"
+	rrail.BackgroundTransparency = 1
+	rrail.Size = UDim2.fromOffset(92, 380)
+	rrail.Position = UDim2.new(1, -104, 0.5, -190)
+	rrail.Parent = screen
+	local rlay = Instance.new("UIListLayout")
+	rlay.Padding = UDim.new(0, 10)
+	rlay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rlay.Parent = rrail
+	h.franchiseBtn = UITheme.button(rrail, "FranchiseBtn", "🏆", "REBIRTH", Colors.Red)
+	h.vipBtn = UITheme.button(rrail, "VipBtn", "👑", "VIP", Colors.Gold)
+	h.teleportBtn = UITheme.button(rrail, "TeleportBtn", "🏠", "MY CAFE", Colors.Teal)
+	h.settingsBtn = UITheme.button(rrail, "SettingsBtn", "⚙️", "SETUP", Colors.PanelLight)
+
+	-- ===== bottom centre: register + collect =====
+	local reg = Instance.new("Frame")
+	reg.Name = "RegisterBar"
+	reg.BackgroundColor3 = Colors.BG
+	reg.Size = UDim2.fromOffset(430, 66)
+	reg.Position = UDim2.new(0.5, -215, 1, -150)
+	reg.Parent = screen
+	UITheme.corner(reg, 16)
+	UITheme.stroke(reg)
+	h.regLabel = UITheme.label(reg, "🗄 REGISTER $0", 20, Colors.White, true)
+	h.regLabel.Size = UDim2.new(1, -130, 1, 0)
+	h.regLabel.Position = UDim2.fromOffset(14, 0)
+	h.collectBtn = Instance.new("TextButton")
+	h.collectBtn.Name = "Collect"
+	h.collectBtn.Text = "COLLECT"
+	h.collectBtn.Font = Enum.Font.GothamBold
+	h.collectBtn.TextSize = 17
+	h.collectBtn.TextColor3 = Colors.White
+	h.collectBtn.BackgroundColor3 = Colors.Green
+	h.collectBtn.Size = UDim2.fromOffset(118, 48)
+	h.collectBtn.Position = UDim2.new(1, -128, 0.5, -24)
+	h.collectBtn.Parent = reg
+	UITheme.corner(h.collectBtn, 12)
+
+	-- ===== bottom edge: level + XP bar =====
+	local lv = Instance.new("Frame")
+	lv.Name = "LevelBar"
+	lv.BackgroundColor3 = Colors.BG
+	lv.Size = UDim2.new(0, 560, 0, 52)
+	lv.Position = UDim2.new(0.5, -280, 1, -76)
+	lv.Parent = screen
+	UITheme.corner(lv, 14)
+	UITheme.stroke(lv)
+	h.levelLabel = UITheme.label(lv, "LV 1", 20, Colors.Gold, true, Enum.TextXAlignment.Center)
+	h.levelLabel.Size = UDim2.fromOffset(84, 52)
+	local track = Instance.new("Frame")
+	track.Name = "XpTrack"
+	track.BackgroundColor3 = Colors.PanelLight
+	track.Size = UDim2.new(1, -104, 0, 18)
+	track.Position = UDim2.new(0, 92, 0.5, -9)
+	track.Parent = lv
+	UITheme.corner(track, 9)
+	local fill = Instance.new("Frame")
+	fill.Name = "XpFill"
+	fill.BackgroundColor3 = Colors.Gold
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.Parent = track
+	UITheme.corner(fill, 9)
+	h.xpFill = fill
+	h.xpText = UITheme.label(track, "", 13, Colors.White, true, Enum.TextXAlignment.Center)
+	h.xpText.Size = UDim2.fromScale(1, 1)
+
+	-- ===== notice (competitions, alerts) =====
+	h.notice = UITheme.label(screen, "", 26, Color3.fromRGB(255, 220, 90), true, Enum.TextXAlignment.Center)
+	h.notice.Name = "Notice"
+	h.notice.Size = UDim2.new(1, -40, 0, 40)
+	h.notice.Position = UDim2.new(0, 20, 0, 84)
+	h.notice.TextStrokeTransparency = 0.3
+
+	-- version, tiny top-right-ish
+	h.versionLabel = UITheme.label(screen, "PIXEL CAFE TYCOON v2.0", 12, Colors.Dim, false, Enum.TextXAlignment.Right)
+	h.versionLabel.Name = "Version"
+	h.versionLabel.Size = UDim2.new(0, 260, 0, 16)
+	h.versionLabel.Position = UDim2.new(1, -268, 1, -22)
+
+	return h
+end
+
+return HUD
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="14">
+          <Properties>
+            <string name="Name">Panels</string>
+            <string name="Source"><![CDATA[-- Panels: Manage (tabbed), Shop/Passes, Settings, Offline, Admin.
+local UITheme = require(script.Parent:WaitForChild("UITheme"))
+local Colors = UITheme.Colors
+
+local Panels = {}
+
+local TABS = {
+	{ id = "Stations", icon = "💻", label = "STATIONS" },
+	{ id = "Upgrades", icon = "🚀", label = "UPGRADES" },
+	{ id = "Staff", icon = "🧑‍💻", label = "STAFF" },
+	{ id = "Rewards", icon = "🎁", label = "REWARDS" },
+}
+
+function Panels.Build(screen)
+	local p = {}
+
+	-- ============ MANAGE (tabbed, like real tycoon GUIs) ============
+	local manage = UITheme.panel(screen, "ManagePanel", "🛠 Manage Cafe", "buy stations, upgrade your rigs, run your crew", UDim2.fromOffset(780, 540))
+	p.manage = manage
+	local rail = Instance.new("Frame")
+	rail.Name = "TabRail"
+	rail.BackgroundColor3 = Colors.BG
+	rail.Size = UDim2.fromOffset(168, 380)
+	rail.Position = UDim2.fromOffset(14, 86)
+	rail.Parent = manage
+	UITheme.corner(rail, 14)
+	local railLayout = Instance.new("UIListLayout")
+	railLayout.Padding = UDim.new(0, 8)
+	railLayout.Parent = rail
+	UITheme.pad(rail, 8, 8, 8, 8)
+
+	p.tabButtons = {}
+	p.tabPages = {}
+	local activeTab = "Stations"
+	local function selectTab(id)
+		activeTab = id
+		for tid, page in pairs(p.tabPages) do page.Visible = (tid == id) end
+		for tid, btn in pairs(p.tabButtons) do
+			btn.BackgroundColor3 = tid == id and Colors.Orange or Colors.PanelLight
+		end
+	end
+	p.selectTab = selectTab
+
+	for _, t in ipairs(TABS) do
+		local b = Instance.new("TextButton")
+		b.Name = "Tab_" .. t.id
+		b.Text = ""
+		b.BackgroundColor3 = Colors.PanelLight
+		b.Size = UDim2.new(1, 0, 0, 62)
+		b.Parent = rail
+		UITheme.corner(b, 12)
+		local ic = UITheme.label(b, t.icon, 26, Colors.White, true, Enum.TextXAlignment.Center)
+		ic.Size = UDim2.fromOffset(52, 62)
+		local lb = UITheme.label(b, t.label, 15, Colors.White, true)
+		lb.Position = UDim2.fromOffset(54, 0)
+		lb.Size = UDim2.new(1, -54, 1, 0)
+		b.MouseButton1Click:Connect(function() selectTab(t.id) end)
+		p.tabButtons[t.id] = b
+
+		local page = Instance.new("Frame")
+		page.Name = "Page_" .. t.id
+		page.BackgroundTransparency = 1
+		page.Size = UDim2.new(1, -214, 1, -150)
+		page.Position = UDim2.fromOffset(198, 86)
+		page.Visible = false
+		page.Parent = manage
+		local scroll = Instance.new("ScrollingFrame")
+		scroll.Name = "Rows"
+		scroll.BackgroundTransparency = 1
+		scroll.BorderSizePixel = 0
+		scroll.ScrollBarThickness = 6
+		scroll.Size = UDim2.fromScale(1, 1)
+		scroll.CanvasSize = UDim2.new(0, 0, 0, 1400)
+		scroll.Parent = page
+		local rl = Instance.new("UIListLayout")
+		rl.Padding = UDim.new(0, 10)
+		rl.Parent = scroll
+		UITheme.pad(scroll, 4, 8, 2, 2)
+		p.tabPages[t.id] = page
+	end
+	selectTab("Stations")
+	local status = manage:FindFirstChild("StatusBar")
+	p.manageCash = UITheme.label(status, "💵 $0", 20, Colors.White, true)
+	p.manageCash.Position = UDim2.fromOffset(16, 0)
+	p.manageCash.Size = UDim2.new(1, -32, 1, 0)
+	manage.Close.MouseButton1Click:Connect(function() manage.Visible = false end)
+
+	-- ============ SHOP / PASSES ============
+	local shop = UITheme.panel(screen, "ShopPanel", "🛒 Shop", "game passes multiply your earnings", UDim2.fromOffset(680, 470))
+	p.shop = shop
+	p.shopRows = Instance.new("Frame")
+	p.shopRows.Name = "ShopRows"
+	p.shopRows.BackgroundTransparency = 1
+	p.shopRows.Size = UDim2.new(1, -28, 1, -146)
+	p.shopRows.Position = UDim2.fromOffset(14, 86)
+	p.shopRows.Parent = shop
+	local sl = Instance.new("UIListLayout")
+	sl.Padding = UDim.new(0, 10)
+	sl.Parent = p.shopRows
+	local sstatus = shop:FindFirstChild("StatusBar")
+	p.shopCash = UITheme.label(sstatus, "💵 $0", 20, Colors.White, true)
+	p.shopCash.Position = UDim2.fromOffset(16, 0)
+	p.shopCash.Size = UDim2.new(1, -32, 1, 0)
+	shop.Close.MouseButton1Click:Connect(function() shop.Visible = false end)
+
+	-- ============ OFFLINE ============
+	local off = UITheme.panel(screen, "OfflinePanel", "🌙 While you were away...", "your cafe kept earning (25% rate)", UDim2.fromOffset(520, 330))
+	off.Position = UDim2.new(0.5, -260, 0.5, -165)
+	p.offline = off
+	p.offlineText = UITheme.label(off, "", 24, Colors.White, true, Enum.TextXAlignment.Center)
+	p.offlineText.Size = UDim2.new(1, -40, 0, 130)
+	p.offlineText.Position = UDim2.fromOffset(20, 90)
+	p.offlineText.TextWrapped = true
+	local claim = Instance.new("TextButton")
+	claim.Name = "Claim"
+	claim.Text = "COLLECT"
+	claim.Font = Enum.Font.GothamBold
+	claim.TextSize = 22
+	claim.TextColor3 = Colors.White
+	claim.BackgroundColor3 = Colors.Green
+	claim.Size = UDim2.fromOffset(240, 56)
+	claim.Position = UDim2.new(0.5, -120, 1, -130)
+	claim.Parent = off
+	UITheme.corner(claim, 14)
+	p.offlineClaim = claim
+	off.Close.MouseButton1Click:Connect(function() off.Visible = false end)
+
+	-- ============ SETTINGS ============
+	local settings = UITheme.panel(screen, "SettingsPanel", "⚙️ Settings", "", UDim2.fromOffset(480, 340))
+	settings.Position = UDim2.new(0.5, -240, 0.5, -170)
+	p.settings = settings
+	p.settingsBody = Instance.new("Frame")
+	p.settingsBody.BackgroundTransparency = 1
+	p.settingsBody.Size = UDim2.new(1, -28, 1, -140)
+	p.settingsBody.Position = UDim2.fromOffset(14, 86)
+	p.settingsBody.Parent = settings
+	local setl = Instance.new("UIListLayout")
+	setl.Padding = UDim.new(0, 10)
+	setl.Parent = p.settingsBody
+	settings.Close.MouseButton1Click:Connect(function() settings.Visible = false end)
+
+	-- ============ ADMIN (owner only, expandable sections) ============
+	local admin = UITheme.panel(screen, "AdminPanel", "👑 Admin Panel", "owner only — palsaksham614-lgtm", UDim2.fromOffset(620, 520))
+	p.admin = admin
+	p.adminBody = Instance.new("Frame")
+	p.adminBody.Name = "AdminBody"
+	p.adminBody.BackgroundTransparency = 1
+	p.adminBody.Size = UDim2.new(1, -28, 1, -140)
+	p.adminBody.Position = UDim2.fromOffset(14, 78)
+	p.adminBody.Parent = admin
+	local al = Instance.new("UIListLayout")
+	al.Padding = UDim.new(0, 10)
+	al.Parent = p.adminBody
+	local astatus = admin:FindFirstChild("StatusBar")
+	p.adminStatus = UITheme.label(astatus, "⚠ changes are server-verified (owner check)", 15, Colors.Dim)
+	p.adminStatus.Position = UDim2.fromOffset(16, 0)
+	p.adminStatus.Size = UDim2.new(1, -32, 1, 0)
+	admin.Close.MouseButton1Click:Connect(function() admin.Visible = false end)
+	p.adminOpen = false
+	-- collapsible behaviour: the whole panel toggles from the rail button,
+	-- and sections inside expand/collapse (see Main for wiring).
+
+	return p
+end
+
+-- row used by manage/shop lists: title + subtitle + price button
+function Panels.MakeRow(parent, title, subtitle)
+	local row = Instance.new("Frame")
+	row.Name = "Row"
+	row.BackgroundColor3 = Colors.PanelLight
+	row.Size = UDim2.new(1, 0, 0, 78)
+	row.Parent = parent
+	UITheme.corner(row, 12)
+	local t = UITheme.label(row, title, 19, Colors.White, true)
+	t.Position = UDim2.fromOffset(14, 6)
+	t.Size = UDim2.new(1, -170, 0, 30)
+	local s = UITheme.label(row, subtitle, 15, Colors.Dim)
+	s.Position = UDim2.fromOffset(14, 38)
+	s.Size = UDim2.new(1, -170, 0, 26)
+	local btn = Instance.new("TextButton")
+	btn.Name = "Buy"
+	btn.Text = ""
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 17
+	btn.TextColor3 = Colors.White
+	btn.BackgroundColor3 = Colors.Green
+	btn.Size = UDim2.fromOffset(140, 52)
+	btn.Position = UDim2.new(1, -152, 0.5, -26)
+	btn.Parent = row
+	UITheme.corner(btn, 10)
+	return { frame = row, title = t, sub = s, btn = btn }
+end
+
+return Panels
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="15">
+          <Properties>
+            <string name="Name">UITheme</string>
+            <string name="Source"><![CDATA[-- UITheme: shared look for the whole game (dark navy panels, big
+-- rounded buttons) so every screen reads like a real tycoon UI.
+local UITheme = {}
+
+UITheme.Colors = {
+	BG = Color3.fromRGB(18, 20, 30),
+	Panel = Color3.fromRGB(30, 33, 48),
+	PanelLight = Color3.fromRGB(42, 46, 66),
+	Stroke = Color3.fromRGB(84, 92, 120),
+	White = Color3.fromRGB(255, 255, 255),
+	Dim = Color3.fromRGB(165, 172, 195),
+	Green = Color3.fromRGB(46, 204, 113),
+	GreenDark = Color3.fromRGB(32, 160, 86),
+	Orange = Color3.fromRGB(243, 156, 18),
+	Blue = Color3.fromRGB(52, 152, 219),
+	Purple = Color3.fromRGB(155, 89, 182),
+	Red = Color3.fromRGB(231, 76, 60),
+	Gold = Color3.fromRGB(241, 196, 15),
+	Teal = Color3.fromRGB(0, 210, 180),
+}
+
+function UITheme.corner(parent, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 14)
+	c.Parent = parent
+	return c
+end
+
+function UITheme.stroke(parent, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color or UITheme.Colors.Stroke
+	s.Thickness = thickness or 2
+	s.Parent = parent
+	return s
+end
+
+function UITheme.pad(parent, l, r, t, b)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft = UDim.new(0, l or 14)
+	p.PaddingRight = UDim.new(0, r or 14)
+	p.PaddingTop = UDim.new(0, t or 12)
+	p.PaddingBottom = UDim.new(0, b or 12)
+	p.Parent = parent
+	return p
+end
+
+function UITheme.label(parent, text, size, color, bold, align)
 	local l = Instance.new("TextLabel")
-	l.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
-	l.BackgroundTransparency = bgTransparency or 0.3
-	l.BorderSizePixel = 0
-	l.Size = size
-	l.Position = pos
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = textSize
-	l.TextWrapped = true
-	l.TextColor3 = color
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+	l.TextScaled = false
+	l.TextSize = size or 20
+	l.TextColor3 = color or UITheme.Colors.White
+	l.TextXAlignment = align or Enum.TextXAlignment.Left
+	l.TextYAlignment = Enum.TextYAlignment.Center
+	l.Text = text
+	l.TextStrokeTransparency = 0.75
 	l.Parent = parent
 	return l
 end
 
--- top bar
-local topBar = Instance.new("Frame")
-topBar.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
-topBar.BackgroundTransparency = 0.25
-topBar.BorderSizePixel = 0
-topBar.Size = UDim2.new(1, 0, 0, 92)
-topBar.Parent = gui
-
-local title = mkLabel(topBar, UDim2.new(0.5, 0, 0, 28), UDim2.new(0.015, 0, 0, 4), 22, Color3.fromRGB(0, 255, 200), 1)
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Text = "PIXEL CAFE TYCOON"
-
-local cashLabel = mkLabel(topBar, UDim2.new(0.62, 0, 0, 26), UDim2.new(0.015, 0, 0, 32), 20, Color3.fromRGB(255, 220, 100), 1)
-cashLabel.TextXAlignment = Enum.TextXAlignment.Left
-cashLabel.Text = "Cash: ..."
-
-local infoLabel = mkLabel(topBar, UDim2.new(0.62, 0, 0, 24), UDim2.new(0.015, 0, 0, 58), 15, Color3.fromRGB(210, 220, 235), 1)
-infoLabel.TextXAlignment = Enum.TextXAlignment.Left
-infoLabel.Text = "Loading cafe..."
-
--- toast
-local toast = mkLabel(gui, UDim2.new(0.8, 0, 0, 44), UDim2.new(0.1, 0, 0.16, 0), 20, Color3.fromRGB(255, 235, 160), 0.25)
-toast.Text = ""
-toast.Visible = false
-local toastToken = 0
-local function showToast(text, seconds)
-	toastToken = toastToken + 1
-	local my = toastToken
-	toast.Text = text
-	toast.Visible = true
-	task.delay(seconds or 4, function()
-		if toastToken == my then toast.Visible = false end
-	end)
-end
-
--- buttons
-local function mkButton(text, pos, color)
+-- Chunky tycoon button with icon line + caption line
+function UITheme.button(parent, name, text, caption, color, pos, size)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(0, 168, 0, 46)
-	b.Position = pos
+	b.Name = name
+	b.AutoButtonColor = true
 	b.BackgroundColor3 = color
-	b.BorderSizePixel = 0
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 17
-	b.TextWrapped = true
-	b.TextColor3 = Color3.fromRGB(8, 10, 14)
-	b.Text = text
-	b.Parent = gui
+	b.Size = size or UDim2.fromOffset(86, 78)
+	b.Position = pos or UDim2.new()
+	b.Text = ""
+	b.Parent = parent
+	UITheme.corner(b, 16)
+	UITheme.stroke(b, Color3.fromRGB(0, 0, 0), 0)
+	local icon = UITheme.label(b, text, 30, UITheme.Colors.White, true, Enum.TextXAlignment.Center)
+	icon.Name = "Icon"
+	icon.Size = UDim2.new(1, 0, 0, 40)
+	icon.Position = UDim2.new(0, 0, 0, 6)
+	icon.TextStrokeTransparency = 0.5
+	local cap = UITheme.label(b, caption or "", 15, UITheme.Colors.White, true, Enum.TextXAlignment.Center)
+	cap.Name = "Caption"
+	cap.Size = UDim2.new(1, 0, 0, 22)
+	cap.Position = UDim2.new(0, 0, 1, -24)
+	cap.TextStrokeTransparency = 0.5
 	return b
 end
 
-local collectBtn = mkButton("COLLECT", UDim2.new(1, -185, 0, 12), Color3.fromRGB(255, 200, 60))
-collectBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Collect") end)
+function UITheme.panel(parent, name, title, subtitle, size, pos)
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.BackgroundColor3 = UITheme.Colors.Panel
+	f.Size = size or UDim2.fromOffset(760, 520)
+	f.Position = pos or UDim2.new(0.5, -(size and size.X.Offset or 760) / 2, 0.5, -(size and size.Y.Offset or 520) / 2)
+	f.Visible = false
+	f.Parent = parent
+	UITheme.corner(f, 18)
+	UITheme.stroke(f)
 
-local shopBtn = mkButton("MANAGE CAFE", UDim2.new(1, -185, 0, 66), Color3.fromRGB(0, 255, 200))
-local dailyBtn = mkButton("DAILY", UDim2.new(0.5, -184, 1, -58), Color3.fromRGB(255, 150, 90))
-dailyBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Daily") end)
-local rebirthBtn = mkButton("REBIRTH", UDim2.new(0.5, -8, 1, -58), Color3.fromRGB(200, 140, 255))
-rebirthBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Rebirth") end)
+	local titleL = UITheme.label(f, title, 30, UITheme.Colors.White, true)
+	titleL.Size = UDim2.new(1, -120, 0, 40)
+	titleL.Position = UDim2.fromOffset(18, 10)
+	local sub = UITheme.label(f, subtitle or "", 16, UITheme.Colors.Dim)
+	sub.Size = UDim2.new(1, -120, 0, 26)
+	sub.Position = UDim2.fromOffset(18, 50)
 
--- management panel
-local panel = Instance.new("Frame")
-panel.BackgroundColor3 = Color3.fromRGB(12, 14, 24)
-panel.BackgroundTransparency = 0.08
-panel.BorderSizePixel = 0
-panel.Size = UDim2.new(0, 460, 0, 430)
-panel.Position = UDim2.new(1, -476, 0, 168)
-panel.Visible = false
-panel.Parent = gui
+	local close = Instance.new("TextButton")
+	close.Name = "Close"
+	close.Text = "✕"
+	close.Font = Enum.Font.GothamBold
+	close.TextSize = 22
+	close.TextColor3 = UITheme.Colors.White
+	close.BackgroundColor3 = UITheme.Colors.Red
+	close.Size = UDim2.fromOffset(44, 44)
+	close.Position = UDim2.new(1, -58, 0, 14)
+	close.Parent = f
+	UITheme.corner(close, 22)
 
-local panelTitle = mkLabel(panel, UDim2.new(0.92, 0, 0, 34), UDim2.new(0.04, 0, 0, 8), 21, Color3.fromRGB(0, 255, 200), 1)
-panelTitle.Text = "CAFE MANAGEMENT"
-
-local rowsHolder = Instance.new("Frame")
-rowsHolder.BackgroundTransparency = 1
-rowsHolder.Size = UDim2.new(0.94, 0, 0, 360)
-rowsHolder.Position = UDim2.new(0.03, 0, 0, 48)
-rowsHolder.Parent = panel
-
-local currentState = {}
-local function actionRow(y, labelText, costText, actionName, ownedText)
-	local row = Instance.new("Frame")
-	row.BackgroundColor3 = Color3.fromRGB(22, 25, 38)
-	row.BackgroundTransparency = 0.2
-	row.BorderSizePixel = 0
-	row.Size = UDim2.new(1, 0, 0, 52)
-	row.Position = UDim2.new(0, 0, 0, y)
-	row.Parent = rowsHolder
-
-	local lab = mkLabel(row, UDim2.new(0.66, 0, 0, 24), UDim2.new(0.03, 0, 0, 3), 15, Color3.fromRGB(240, 244, 250), 1)
-	lab.TextXAlignment = Enum.TextXAlignment.Left
-	lab.Text = labelText
-	local cost = mkLabel(row, UDim2.new(0.66, 0, 0, 20), UDim2.new(0.03, 0, 0, 27), 13, Color3.fromRGB(255, 220, 100), 1)
-	cost.TextXAlignment = Enum.TextXAlignment.Left
-	cost.Text = costText
-
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(0.28, 0, 0, 36)
-	btn.Position = UDim2.new(0.7, 0, 0, 8)
-	btn.BackgroundColor3 = ownedText and Color3.fromRGB(90, 96, 110) or Color3.fromRGB(20, 200, 120)
-	btn.BorderSizePixel = 0
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 14
-	btn.TextColor3 = Color3.fromRGB(8, 10, 14)
-	btn.Text = ownedText or "BUY"
-	btn.Parent = row
-	if not ownedText then
-		btn.MouseButton1Click:Connect(function()
-			actionRemote:FireServer(actionName)
-			task.delay(0.4, function() refreshPanel() end)
-		end)
-	end
-	return row
+	-- bottom status bar (cash lives here, like real tycoon panels)
+	local bar = Instance.new("Frame")
+	bar.Name = "StatusBar"
+	bar.BackgroundColor3 = UITheme.Colors.BG
+	bar.Size = UDim2.new(1, 0, 0, 44)
+	bar.Position = UDim2.new(0, 0, 1, -44)
+	bar.Parent = f
+	UITheme.corner(bar, 18)
+	return f
 end
 
-function refreshPanel()
-	if not panel.Visible then return end
-	for _, c in ipairs(rowsHolder:GetChildren()) do c:Destroy() end
-	local s = currentState
-	if not s.Cash then return end
-	local y = 0
-	local function add(label, cost, action, owned)
-		actionRow(y, label, cost, action, owned)
-		y = y + 58
-	end
-	add("Buy Gaming Station (" .. tostring(s.stations) .. "/" .. tostring(s.maxStations) .. ")", s.costStation .. " Cash", "BuyStation", nil)
-	add("Upgrade All PCs (Tier " .. tostring(s.tier) .. "/7)", s.costUpgrade .. " Cash", "Upgrade", s.tier >= 7 and "MAX" or nil)
-	add("Expand Cafe (+6 station slots)", s.costExpand .. " Cash", "Expand", s.maxStations >= 18 and "MAX" or nil)
-	add("Snack Bar (income x1.5)", "2.5K Cash", "Snack", s.snack and "OWNED" or nil)
-	add("Cleaner (+20% income, tidy cafe)", "5K Cash", "Cleaner", s.cleaner and "HIRED" or nil)
-	add("Technician (auto-repair)", "12K Cash", "Tech", s.tech and "HIRED" or nil)
-	add("Manager (offline 70%, x1.4)", "30K Cash", "Manager", s.manager and "HIRED" or nil)
-end
-
-shopBtn.MouseButton1Click:Connect(function()
-	panel.Visible = not panel.Visible
-	if panel.Visible then refreshPanel() end
-end)
-
-actionRemote.OnClientEvent:Connect(function(msg)
-	if msg == "__openShop" then
-		panel.Visible = true
-		refreshPanel()
-	end
-end)
-
-notifyRemote.OnClientEvent:Connect(function(text)
-	showToast(text, 4.5)
-end)
-
--- state refresh loop
-task.spawn(function()
-	while true do
-		local ok, s = pcall(function()
-			return getStateRemote:InvokeServer()
-		end)
-		if ok and s and s.Cash then
-			currentState = s
-			cashLabel.Text = "Cash: " .. s.Cash .. "    Register: " .. s.Register .. "/" .. s.RegisterCap
-			infoLabel.Text = "Income/min (full): " .. s.IncomePerMin .. "  |  Stations: " .. tostring(s.stations)
-				.. "  Tier " .. tostring(s.tier) .. "  |  Lifetime: " .. s.Lifetime
-				.. "  |  Rebirth at: " .. s.rebirthReq .. "  |  Franchise: " .. tostring(s.stars) .. " star"
-			if panel.Visible then refreshPanel() end
-		end
-		task.wait(2)
-	end
-end)
-
-print("[PixelCafe] Client UI loaded")
+return UITheme
 ]]></string>
-        </Properties>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="10">
+  <Item class="Workspace" referent="16">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="11">
+    <Item class="Part" referent="17">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -1399,17 +2593,17 @@ print("[PixelCafe] Client UI loaded")
         <token name="Material">816</token>
         <Vector3 name="Position">
           <X>0</X>
-          <Y>-1.2</Y>
-          <Z>10</Z>
+          <Y>-1.6</Y>
+          <Z>-30</Z>
         </Vector3>
         <Vector3 name="size">
-          <X>760</X>
+          <X>1000</X>
           <Y>1</Y>
-          <Z>200</Z>
+          <Z>760</Z>
         </Vector3>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="12">
+    <Item class="SpawnLocation" referent="18">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

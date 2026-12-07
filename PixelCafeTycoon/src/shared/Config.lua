@@ -3,7 +3,27 @@ local BigNum = require(script.Parent.BigNum)
 
 local Config = {}
 
-Config.MAX_PLOTS = 8
+Config.MAX_PLOTS = 12
+
+-- Admin panel access (owner only). Put your Roblox USERNAME(S) here,
+-- or numeric UserIds in ADMIN_USERIDS for permanent safety.
+Config.ADMIN_USERNAMES = { "palsaksham614-lgtm" }
+Config.ADMIN_USERIDS = {}
+
+function Config.IsAdmin(player)
+	for _, id in ipairs(Config.ADMIN_USERIDS) do
+		if player.UserId == id then return true end
+	end
+	for _, name in ipairs(Config.ADMIN_USERNAMES) do
+		if player.Name == name then return true end
+	end
+	return false
+end
+
+-- Central city competition (Orb Rush at the arena)
+Config.COMPETITION_INTERVAL = 150 -- seconds between competitions
+Config.COMPETITION_DURATION = 60
+Config.COMPETITION_ORBS = 8
 Config.MAX_STATIONS = 18
 Config.OFFLINE_CAP_SECONDS = 12 * 60 * 60
 Config.SAVE_DATASTORE = "PixelCafeTycoon_v1"

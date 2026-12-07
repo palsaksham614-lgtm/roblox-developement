@@ -1,37 +1,70 @@
-# PIXEL CAFE TYCOON — Full Roblox Project (Folder)
+# PIXEL CAFÉ TYCOON v2.0 — a real tycoon city
 
-A multiplayer gaming-cafe simulator: every player gets a furnished cafe on a
-shared street, NPC customers walk in and sit at gaming stations, stations pay
-into a register, players expand/upgrade/hire staff, go offline (max 12h), and
-rebirth into a Franchise with income reaching Qa/Qi/Sx and beyond.
+A 12-player gaming-café tycoon for Roblox. Every player gets their own
+café on Café Row, NPC gamers walk in and pay, and the whole map is a
+living city: streets, shops, a park, an esports arena with live
+competitions, and a ring of snow mountains around everything.
 
-## How to open & test (choose one)
+## How to open it (no tools to install)
 
-### Option A — Instant play (easiest)
-Open `PixelCafeTycoon.rbxlx` (included in this folder) in Roblox Studio and
-press **Play**. Everything is already inside.
+1. Download this folder (or the ZIP in the repo root).
+2. In Roblox Studio choose **File → Open from File** and pick
+   `PixelCafeTycoon.rbxlx`.
+3. Press **Play**. Press **Stop**, then use **Server → Players (12)**
+   under the Test tab to simulate a full server.
 
-### Option B — Rojo (for editing the source)
-1. Install the Rojo Studio plugin and the Rojo/Roda CLI on your computer.
-2. From this folder run: `rojo serve` (or `roda serve`)
-3. In Studio, open an empty baseplate and connect the Rojo plugin.
+## What is in v2
 
-## Source layout
-- `src/shared/BigNum.lua` — mantissa×10^exponent money (quadrillion+ safe)
-- `src/shared/Config.lua` — economy formulas, costs, gamepass ID slots
-- `src/server/CafeBuilder.lua` — street, furnished cafes, stations, people rigs
-- `src/server/Main.server.lua` — server: economy, NPCs, staff, offline, saves
-- `src/client/Main.client.lua` — UI: top bar, COLLECT, management panel
+- **12 player cafés** on Café Row (spawning in the middle plaza).
+- **A proper city**: road grid, lamp posts, traffic lights, parked
+  cars, 30+ buildings with lit windows and shop signs (Noodle Bar,
+  PC Parts, Bubble Tea...), Pixel Park with fountain and trees.
+- **Esports Arena in the centre**: every ~2.5 minutes an **Orb Rush**
+  competition starts — gold orbs appear in the arena for 60 seconds,
+  whoever collects the most wins bonus cash. Follow the arena sign
+  and the on-screen notices.
+- **Mountains** with snow caps surround the city.
+- **Tycoon UI like the big games**: cash/star pills on top, big
+  SHOP / MANAGE / EXPAND / CODES buttons on the left, REBIRTH / VIP /
+  MY CAFE / SETUP on the right, register + COLLECT bar and a
+  cafe-level XP bar at the bottom.
+- **Tabbed Manage panel**: Stations, Upgrades, Staff, Rewards.
+- **Admin panel — owner only** (gold ADMIN button, top-left). Expandable
+  sections: cash cheats, café boosts, start a competition, announce
+  to the whole server. The server double-checks the owner, so normal
+  players can never use it.
 
-## Before publishing (owner checklist)
-1. Create GamePasses on the Creator Dashboard (2x Cash, Auto Collect, VIP),
-   paste their IDs into `Config.PASSES`.
-2. Enable **Studio API Access** only if you want to test DataStore saves in
-   Studio; real saves work automatically in the live game.
-3. Test with 2+ players (Studio: Test tab → multi-player) — each must receive
-   a different cafe plot.
-4. Set the game icon/thumbnail and name on the Creator Dashboard.
-5. Play one full loop: customer sits → register grows → COLLECT → buy station
-   → upgrade → hire staff → station breaks → repair → daily → rebirth message.
+## ⚑ Make yourself admin
 
-See `TESTING.md` for the exact test script used during development.
+Open `src/shared/Config.lua` and put **your Roblox username** in
+`ADMIN_USERNAMES` (or your numeric UserId in `ADMIN_USERIDS` — safest,
+it never changes). The one pre-filled is the repo owner's GitHub name;
+change it to your actual Roblox name or the gold button won't appear.
+
+## The game loop
+
+Buy stations → customers sit and pay into the register → COLLECT →
+upgrade all PCs (7 tiers) → snack bar, cleaner, technician, manager →
+expand to 18 stations → daily rewards + codes (`PIXEL`, `GAMER`,
+`CAFE2026`) → Franchise rebirth for permanent +50%-per-star earnings.
+Offline earnings up to 12 hours. Numbers scale past quadrillions.
+
+## Making money (gamepasses)
+
+In `src/shared/Config.lua`, `Config.PASSES` holds three pass IDs
+(2x Cash, Auto Collect, VIP). Create the passes on the Creator
+Dashboard, paste the IDs there, rebuild/reopen the place file, done —
+ownership is checked on the server.
+
+## Project layout
+
+```
+src/shared/   BigNum.lua (huge-number maths), Config.lua (all prices)
+src/server/   Main.server.lua (economy, NPCs, competitions, admin)
+              CafeBuilder.lua (street + one café), CityBuilder.lua
+              (city, arena, mountains), PeopleBuilder.lua (NPC rigs)
+src/client/   Main.client.lua + ui/ (UITheme, HUD, Panels)
+PixelCafeTycoon.rbxlx   the ready-to-open place file
+default.project.json    Rojo/Roda project map
+TESTING.md              what was verified and how
+```

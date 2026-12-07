@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BigNum = require(Shared:WaitForChild("BigNum"))
 local Config = require(Shared:WaitForChild("Config"))
 local CafeBuilder = require(script.Parent:WaitForChild("CafeBuilder"))
+local CityBuilder = require(script.Parent:WaitForChild("CityBuilder"))
 
 Lighting.ClockTime = 14
 Lighting.Brightness = 2.4
@@ -36,8 +37,15 @@ notifyRemote.Parent = remotes
 local getStateRemote = Instance.new("RemoteFunction")
 getStateRemote.Name = "GetState"
 getStateRemote.Parent = remotes
+local adminToggleRemote = Instance.new("RemoteEvent")
+adminToggleRemote.Name = "AdminToggle"
+adminToggleRemote.Parent = remotes
+local adminActionRemote = Instance.new("RemoteEvent")
+adminActionRemote.Name = "AdminAction"
+adminActionRemote.Parent = remotes
 
 local street = CafeBuilder.BuildStreet(Workspace)
+local cityInfo = CityBuilder.BuildCity(Workspace)
 
 -- ---------- profiles ----------
 local store = nil
@@ -65,6 +73,7 @@ local function defaultProfile()
 		manager = false,
 		stars = 0,
 		lastDaily = 0,
+		redeemed = {},
 		passes = { DoubleCash = false, AutoCollect = false, VIP = false },
 	}
 end
@@ -144,13 +153,15 @@ local function spawnStaff(player, role)
 end
 
 local function buildPlayerCafe(player, plot)
-	local origin = Vector3.new((plot - 1 - 3.5) * 95, 0, -6)
+	local origin = Vector3.new((plot - 1 - 5.5) * 72, 0, -6)
 	local refs = CafeBuilder.BuildCafe(street, player.DisplayName, origin)
 	local rec = {
 		refs = refs, origin = origin, plot = plot, stationRefs = {},
 		stationState = {}, npcs = {}, movers = {}, staff = {},
 	}
 	cafes[player] = rec
+	player:SetAttribute("CafeX", origin.X)
+	player:SetAttribute("CafeZ", origin.Z)
 	rebuildStations(player)
 	refs.buyPad.Prompt.Triggered:Connect(function(plr)
 		if plr == player then actionRemote:FireClient(plr, "__openShop") end
@@ -299,8 +310,23 @@ ACTIONS.Rebirth = function(player)
 	refreshAttributes(player)
 end
 
-actionRemote.OnServerEvent:Connect(function(player, actionName)
+actionRemote.OnServerEvent:Connect(function(player, actionName, arg)
 	if actionName == "__openShop" then return end
+	if actionName == "Redeem" then
+		local p = profiles[player]
+		if not p or type(arg) ~= "string" then return end
+		local code = string.upper(string.gsub(arg, "%s", ""))
+		local reward = Config.CODES[code]
+		if not reward then notify(player, "That code does not exist.")
+		elseif p.redeemed[code] then notify(player, "You already used that code!")
+		else
+			p.redeemed[code] = true
+			p.Cash = BigNum.add(p.Cash, BigNum.fromNumber(reward))
+			notify(player, "Code redeemed: +" .. BigNum.format(BigNum.fromNumber(reward)) .. " Cash!")
+			refreshAttributes(player)
+		end
+		return
+	end
 	local fn = ACTIONS[actionName]
 	if fn then fn(player) end
 end)
@@ -497,7 +523,10 @@ getStateRemote.OnServerInvoke = function(player)
 		Lifetime = BigNum.format(p.Lifetime),
 		stations = p.stations, maxStations = maxStations(p), tier = p.tier,
 		snack = p.snack, cleaner = p.cleaner, tech = p.tech, manager = p.manager,
-		stars = p.stars,
+		stars = p.stars, expand = p.expand,
+		dailyReady = os.time() - (p.lastDaily or 0) >= 20 * 3600,
+		lifetimeExp = p.Lifetime.e or 0, lifetimeMant = p.Lifetime.m or 0,
+		passes = p.passes,
 		costStation = BigNum.format(Config.StationCost(p.stations)),
 		costUpgrade = BigNum.format(Config.UpgradeAllCost(p.stations, p.tier)),
 		costExpand = BigNum.format(BigNum.mulNumber(BigNum.fromNumber(Config.EXPAND_COST), (p.expand + 1) * 4)),
@@ -513,7 +542,7 @@ local function savePlayer(player)
 		Cash = BigNum.serialize(p.Cash), Register = BigNum.serialize(p.Register), Lifetime = BigNum.serialize(p.Lifetime),
 		stations = p.stations, tier = p.tier, expand = p.expand, snack = p.snack,
 		cleaner = p.cleaner, tech = p.tech, manager = p.manager, stars = p.stars,
-		lastDaily = p.lastDaily, passes = p.passes,
+		lastDaily = p.lastDaily, passes = p.passes, codes = p.redeemed,
 		incomeSnap = BigNum.serialize(Config.IncomePerMinute(economyView(p))),
 		lastSeen = os.time(),
 	}
@@ -543,6 +572,7 @@ local function loadPlayer(player)
 			p.stars = data.stars or 0
 			p.lastDaily = data.lastDaily or 0
 			p.passes = data.passes or p.passes
+			p.redeemed = data.codes or {}
 			-- offline earnings, capped at 12h
 			if data.lastSeen and data.incomeSnap then
 				local elapsed = math.min(os.time() - data.lastSeen, Config.OFFLINE_CAP_SECONDS)
@@ -628,4 +658,123 @@ game:BindToClose(function()
 	for player, _ in pairs(profiles) do savePlayer(player) end
 end)
 
-print("[PixelCafe] Server loaded - 8-plot cafe street ready")
+print("[PixelCafe] Server loaded - 12-plot city ready")
+
+-- ================= COMPETITIONS (center-city Orb Rush) =================
+local ARENA_CENTER = cityInfo.arenaCenter
+local compState = { active = false, endsAt = 0, nextAt = os.time() + 45, scores = {}, orbs = {} }
+local function setCompSign(text)
+	local gui = cityInfo.compSign and cityInfo.compSign:FindFirstChildWhichIsA("SurfaceGui")
+	local l = gui and gui:FindFirstChildWhichIsA("TextLabel")
+	if l then l.Text = text end
+end
+local function giveCash(player, amount)
+	local p = profiles[player]
+	if not p then return end
+	p.Cash = BigNum.add(p.Cash, amount)
+	p.Lifetime = BigNum.add(p.Lifetime, amount)
+	refreshAttributes(player)
+end
+local spawnOrb -- forward declaration
+local function onOrbTouch(orb, other)
+	local character = other and other.Parent
+	local plr = character and Players:GetPlayerFromCharacter(character)
+	if not plr or not compState.active then return end
+	compState.scores[plr] = (compState.scores[plr] or 0) + 1
+	notify(plr, string.format("Orb! %d collected", compState.scores[plr]))
+	local i = table.find(compState.orbs, orb)
+	if i then table.remove(compState.orbs, i) end
+	orb:Destroy()
+	spawnOrb()
+end
+spawnOrb = function()
+	local ang = math.random() * math.pi * 2
+	local r = math.random(8, 24)
+	local pos = Vector3.new(ARENA_CENTER.X + math.cos(ang) * r, 3.5, ARENA_CENTER.Z + math.sin(ang) * r * 0.6)
+	local orb = Instance.new("Part")
+	orb.Name = "CompOrb"
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(2.4, 2.4, 2.4)
+	orb.CFrame = CFrame.new(pos)
+	orb.Color = Color3.fromRGB(255, 210, 60)
+	orb.Material = Enum.Material.Neon
+	orb.Anchored = true
+	orb.CanCollide = false
+	orb.Parent = cityInfo.orbFolder
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 210, 60)
+	pl.Range = 18
+	pl.Brightness = 2
+	pl.Parent = orb
+	orb.Touched:Connect(function(other) onOrbTouch(orb, other) end)
+	table.insert(compState.orbs, orb)
+end
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local now = os.time()
+		if not compState.active and now >= compState.nextAt then
+			compState.active = true
+			compState.endsAt = now + Config.COMPETITION_DURATION
+			compState.scores = {}
+			for _ = 1, Config.COMPETITION_ORBS do spawnOrb() end
+			for plr in pairs(profiles) do
+				notify(plr, "ORB RUSH at the Esports Arena! Grab the gold orbs!")
+			end
+		elseif compState.active and now < compState.endsAt then
+			setCompSign(string.format("ORB RUSH! %d s LEFT", compState.endsAt - now))
+		elseif compState.active then
+			compState.active = false
+			compState.nextAt = now + Config.COMPETITION_INTERVAL
+			for _, orb in ipairs(compState.orbs) do orb:Destroy() end
+			compState.orbs = {}
+			local best, bestN = nil, 0
+			for plr, n in pairs(compState.scores) do
+				if n > bestN then best, bestN = plr, n end
+				if n > 0 then giveCash(plr, BigNum.fromNumber(5000 * n)) end
+			end
+			if best then
+				for plr in pairs(profiles) do
+					notify(plr, string.format("%s won Orb Rush with %d orbs!", best.DisplayName, bestN))
+				end
+				giveCash(best, BigNum.fromNumber(50000))
+			end
+		else
+			setCompSign(string.format("NEXT ORB RUSH IN %d s", math.max(0, compState.nextAt - now)))
+		end
+	end
+end)
+
+-- ================= ADMIN (owner only) =================
+Players.PlayerAdded:Connect(function(plr)
+	while profiles[plr] == nil and plr.Parent == Players do task.wait(0.2) end
+	if profiles[plr] == nil then return end
+	if Config.IsAdmin(plr) then
+		adminToggleRemote:FireClient(plr, true)
+		notify(plr, "Welcome, owner! Admin panel unlocked (ADMIN button).")
+	end
+end)
+adminActionRemote.OnServerEvent:Connect(function(plr, action, value)
+	if not Config.IsAdmin(plr) then return end
+	local p = profiles[plr]
+	if not p then return end
+	if action == "Cash10K" then giveCash(plr, BigNum.fromNumber(10000)) notify(plr, "+10K Cash (admin)")
+	elseif action == "Cash1M" then giveCash(plr, BigNum.fromNumber(1000000)) notify(plr, "+1M Cash (admin)")
+	elseif action == "Star" then
+		p.stars = p.stars + 1
+		notify(plr, "+1 Franchise Star (admin)")
+	elseif action == "FillStations" then
+		p.stations = math.min(maxStations(p), p.stations + 6)
+		rebuildStations(plr)
+		notify(plr, "Stations boosted (admin)")
+	elseif action == "StartComp" then
+		compState.nextAt = os.time()
+		notify(plr, "Competition starting...")
+	elseif action == "Announce" and type(value) == "string" then
+		for p2 in pairs(profiles) do notify(p2, "ANNOUNCEMENT: " .. value:sub(1, 120)) end
+	elseif action == "Speed" then
+		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = hum.WalkSpeed >= 32 and 16 or 32 end
+	end
+	refreshAttributes(plr)
+end)
