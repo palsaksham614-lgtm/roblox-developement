@@ -1,0 +1,1431 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">BigNum</string>
+          <string name="Source"><![CDATA[-- BigNum: money as mantissa x 10^exponent, so balances can pass
+-- quadrillion/quintillion without losing precision.
+-- A BigNum is a plain table: { m = 2.46, e = 16 } means 2.46e16.
+
+local BigNum = {}
+
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "UD", "DD", "TD", "QaD", "QiD" }
+
+local function normalize(m, e)
+	if m == 0 then
+		return { m = 0, e = 0 }
+	end
+	local shift = math.floor(math.log10(math.abs(m)))
+	m = m / (10 ^ shift)
+	e = e + shift
+	while math.abs(m) >= 10 do
+		m = m / 10
+		e = e + 1
+	end
+	while math.abs(m) < 1 and m ~= 0 do
+		m = m * 10
+		e = e - 1
+	end
+	return { m = m, e = e }
+end
+
+function BigNum.new(m, e)
+	return normalize(m or 0, e or 0)
+end
+
+function BigNum.fromNumber(n)
+	if n == 0 then
+		return { m = 0, e = 0 }
+	end
+	local e = math.floor(math.log10(math.abs(n)))
+	return normalize(n / (10 ^ e), e)
+end
+
+function BigNum.clone(a)
+	return { m = a.m, e = a.e }
+end
+
+function BigNum.compare(a, b)
+	if a.m == 0 and b.m == 0 then return 0 end
+	if a.e ~= b.e then return a.e > b.e and 1 or -1 end
+	if a.m == b.m then return 0 end
+	return a.m > b.m and 1 or -1
+end
+
+function BigNum.gte(a, b)
+	return BigNum.compare(a, b) >= 0
+end
+
+function BigNum.add(a, b)
+	if a.m == 0 then return BigNum.clone(b) end
+	if b.m == 0 then return BigNum.clone(a) end
+	local diff = a.e - b.e
+	if diff > 15 then return BigNum.clone(a) end
+	if diff < -15 then return BigNum.clone(b) end
+	if diff >= 0 then
+		return normalize(a.m + b.m / (10 ^ diff), a.e)
+	else
+		return normalize(b.m + a.m / (10 ^ (-diff)), b.e)
+	end
+end
+
+function BigNum.sub(a, b)
+	local neg = { m = -b.m, e = b.e }
+	return BigNum.add(a, neg)
+end
+
+function BigNum.mul(a, b)
+	return normalize(a.m * b.m, a.e + b.e)
+end
+
+function BigNum.mulNumber(a, n)
+	if n == 0 or a.m == 0 then return { m = 0, e = 0 } end
+	return BigNum.mul(a, BigNum.fromNumber(n))
+end
+
+-- multiply by (growth ^ count) safely for large counts
+function BigNum.grow(base, growth, count)
+	local result = BigNum.clone(base)
+	for _ = 1, count do
+		result = BigNum.mulNumber(result, growth)
+	end
+	return result
+end
+
+function BigNum.toNumberApprox(a)
+	if a.e > 300 then return math.huge end
+	return a.m * (10 ^ a.e)
+end
+
+function BigNum.format(a)
+	if a.m == 0 then return "0" end
+	if a.e < 3 then
+		return tostring(math.floor(BigNum.toNumberApprox(a)))
+	end
+	local idx = math.floor(a.e / 3)
+	local suffix = SUFFIXES[idx + 1] or ("e" .. a.e)
+	local coeff = a.m * (10 ^ (a.e - idx * 3))
+	local text = string.format("%.2f", coeff)
+	text = text:gsub("(%..-)0+$", "%1"):gsub("%.$", "")
+	return text .. suffix
+end
+
+function BigNum.serialize(a)
+	return { m = a.m, e = a.e }
+end
+
+function BigNum.deserialize(t)
+	if type(t) ~= "table" then return { m = 0, e = 0 } end
+	return normalize(t.m or 0, t.e or 0)
+end
+
+return BigNum
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[-- Pixel Cafe Tycoon - shared configuration & economy formulas.
+local BigNum = require(script.Parent.BigNum)
+
+local Config = {}
+
+Config.MAX_PLOTS = 8
+Config.MAX_STATIONS = 18
+Config.OFFLINE_CAP_SECONDS = 12 * 60 * 60
+Config.SAVE_DATASTORE = "PixelCafeTycoon_v1"
+
+-- GamePass IDs: create passes on the Creator Dashboard and paste IDs here.
+-- 0 = disabled (nobody owns it). Checking is server-side and safe.
+Config.PASSES = {
+	DoubleCash = 0,
+	AutoCollect = 0,
+	VIP = 0,
+}
+
+-- Economy bases
+Config.START_CASH = 500
+Config.STATION_BASE_COST = 150
+Config.STATION_COST_GROWTH = 1.52
+Config.STATION_BASE_INCOME_PER_MIN = 30 -- per occupied station at tier 1
+Config.TIER_INCOME_GROWTH = 1.85
+Config.TIER_COST_GROWTH = 2.1
+Config.SNACK_COST = 2500
+Config.SNACK_MULT = 1.5
+Config.CLEANER_COST = 5000
+Config.TECH_COST = 12000
+Config.MANAGER_COST = 30000
+Config.EXPAND_COST = 7500 -- unlocks stations 7-12, then 13-18 price doubles
+Config.REBIRTH_LIFETIME_REQ = BigNum.new(5, 8) -- 5e8 lifetime to first rebirth
+
+function Config.StationCost(existingCount)
+	return BigNum.grow(BigNum.fromNumber(Config.STATION_BASE_COST), Config.STATION_COST_GROWTH, existingCount)
+end
+
+function Config.UpgradeAllCost(stationCount, currentTier)
+	if stationCount <= 0 then return BigNum.fromNumber(0) end
+	local per = BigNum.grow(BigNum.fromNumber(120), Config.TIER_COST_GROWTH, currentTier - 1)
+	return BigNum.mulNumber(per, stationCount)
+end
+
+function Config.IncomePerMinute(profile)
+	-- profile: {stations, tier, snack, cleaner, tech, manager, stars, passes}
+	local stationPart = BigNum.fromNumber(Config.STATION_BASE_INCOME_PER_MIN)
+	stationPart = BigNum.mulNumber(stationPart, profile.stations)
+	stationPart = BigNum.grow(stationPart, Config.TIER_INCOME_GROWTH, profile.tier - 1)
+	if profile.snack then stationPart = BigNum.mulNumber(stationPart, Config.SNACK_MULT) end
+	if profile.cleaner then stationPart = BigNum.mulNumber(stationPart, 1.2) end
+	if profile.tech then stationPart = BigNum.mulNumber(stationPart, 1.25) end
+	if profile.manager then stationPart = BigNum.mulNumber(stationPart, 1.4) end
+	stationPart = BigNum.mulNumber(stationPart, 1 + (profile.stars or 0) * 0.5)
+	if profile.passes and profile.passes.DoubleCash then stationPart = BigNum.mulNumber(stationPart, 2) end
+	if profile.passes and profile.passes.VIP then stationPart = BigNum.mulNumber(stationPart, 1.5) end
+	return stationPart
+end
+
+function Config.RegisterCapacity(profile)
+	local cap = BigNum.grow(BigNum.fromNumber(2000), 3.2, profile.stations)
+	if profile.manager then cap = BigNum.mulNumber(cap, 5) end
+	return cap
+end
+
+function Config.OfflineEfficiency(profile)
+	if profile.manager then return 0.7 end
+	if profile.tech then return 0.55 end
+	if profile.cleaner then return 0.4 end
+	return 0.25
+end
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="4">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="ModuleScript" referent="5">
+      <Properties>
+        <string name="Name">CafeBuilder</string>
+        <string name="Source"><![CDATA[-- CafeBuilder: builds the street, one furnished cafe per player plot,
+-- detailed gaming stations, and simple articulated people (NPC rigs).
+local CafeBuilder = {}
+
+local function part(parent, name, size, cf, color, material, shape)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then p.Shape = shape end
+	p.Parent = parent
+	return p
+end
+
+local function neon(parent, name, size, cf, color)
+	local p = part(parent, name, size, cf, color, Enum.Material.Neon)
+	p.CanCollide = false
+	return p
+end
+
+local function sign(parent, name, pos, lookAt, size, text, color, textSize)
+	local post = part(parent, name, size, CFrame.lookAt(pos, lookAt), Color3.fromRGB(13, 15, 22), Enum.Material.SmoothPlastic)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 50
+	gui.Parent = post
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(0.94, 0.9)
+	l.Position = UDim2.fromScale(0.03, 0.05)
+	l.Font = Enum.Font.GothamBold
+	l.TextScaled = false
+	l.TextSize = textSize or 36
+	l.TextWrapped = true
+	l.TextColor3 = color
+	l.Text = text
+	l.Parent = gui
+	return post
+end
+
+local FLOOR = Color3.fromRGB(46, 49, 62)
+local WALLC = Color3.fromRGB(58, 62, 78)
+local DARK = Color3.fromRGB(26, 28, 38)
+local TEAL = Color3.fromRGB(0, 255, 200)
+local GOLD = Color3.fromRGB(212, 175, 55)
+local TIER_COLORS = {
+	Color3.fromRGB(90, 200, 255), Color3.fromRGB(0, 255, 200), Color3.fromRGB(160, 90, 255),
+	Color3.fromRGB(255, 120, 220), Color3.fromRGB(255, 190, 60), Color3.fromRGB(255, 80, 80),
+	Color3.fromRGB(255, 255, 255),
+}
+
+-- ============ GLOBAL STREET ============
+function CafeBuilder.BuildStreet(workspace)
+	local root = Instance.new("Folder")
+	root.Name = "CafeStreet"
+	root.Parent = workspace
+
+	part(root, "Ground", Vector3.new(760, 1, 200), CFrame.new(0, -0.5, 10), Color3.fromRGB(38, 40, 50), Enum.Material.Concrete)
+	part(root, "Road", Vector3.new(760, 0.2, 16), CFrame.new(0, 0.05, 34), Color3.fromRGB(24, 25, 32), Enum.Material.Asphalt)
+	for x = -350, 350, 25 do
+		local dash = neon(root, "RoadDash", Vector3.new(8, 0.06, 0.5), CFrame.new(x, 0.18, 34), Color3.fromRGB(255, 220, 120))
+		dash.Transparency = 0.3
+	end
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "StreetSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(10, 1, 10)
+	spawn.CFrame = CFrame.new(0, 0.5, 52)
+	spawn.Color = Color3.fromRGB(0, 120, 90)
+	spawn.Material = Enum.Material.Neon
+	spawn.Neutral = true
+	spawn.Parent = root
+
+	-- lamp posts
+	for x = -330, 330, 60 do
+		part(root, "LampPost", Vector3.new(0.5, 12, 0.5), CFrame.new(x, 6, 24), DARK, Enum.Material.Metal)
+		local bulb = neon(root, "LampBulb", Vector3.new(1.2, 0.5, 1.2), CFrame.new(x, 12.2, 24), Color3.fromRGB(255, 235, 190))
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 235, 190)
+		pl.Range = 34
+		pl.Brightness = 1.2
+		pl.Parent = bulb
+	end
+
+	-- central esports arena (decorative landmark)
+	local arena = Instance.new("Folder")
+	arena.Name = "EsportsArena"
+	arena.Parent = root
+	part(arena, "ArenaBase", Vector3.new(60, 2, 30), CFrame.new(0, 1, 78), DARK, Enum.Material.Metal)
+	part(arena, "ArenaScreenBack", Vector3.new(44, 16, 1), CFrame.new(0, 10, 92), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
+	sign(arena, "ArenaSign", Vector3.new(0, 12, 91.2), Vector3.new(0, 12, 0), Vector3.new(38, 10, 0.4), "ESPORTS ARENA\nTOURNAMENTS SOON", TEAL, 44)
+	for i = -2, 2 do
+		part(arena, "ArenaSeat", Vector3.new(8, 1.5, 3), CFrame.new(i * 11, 2.5, 72), Color3.fromRGB(70, 40, 90), Enum.Material.SmoothPlastic)
+	end
+	return root
+end
+
+-- ============ ONE CAFE ============
+-- origin: Vector3 plot centre. Cafe opens toward +Z (the street).
+function CafeBuilder.BuildCafe(parent, ownerName, origin)
+	local cafe = Instance.new("Folder")
+	cafe.Name = "Cafe"
+	cafe.Parent = parent
+	local ox, oz = origin.X, origin.Z
+	local refs = { folder = cafe, stations = {} }
+
+	part(cafe, "CafeFloor", Vector3.new(48, 1, 38), CFrame.new(ox, 0, oz), FLOOR, Enum.Material.Concrete)
+	part(cafe, "FloorGlow", Vector3.new(48, 0.08, 0.5), CFrame.new(ox, 0.55, oz + 18.5), TEAL, Enum.Material.Neon).CanCollide = false
+	-- walls: back + sides (front open)
+	part(cafe, "WallBack", Vector3.new(48, 11, 1), CFrame.new(ox, 5.5, oz - 19), WALLC, Enum.Material.Concrete)
+	part(cafe, "WallLeft", Vector3.new(1, 11, 38), CFrame.new(ox - 24, 5.5, oz), WALLC, Enum.Material.Concrete)
+	part(cafe, "WallRight", Vector3.new(1, 11, 38), CFrame.new(ox + 24, 5.5, oz), WALLC, Enum.Material.Concrete)
+	part(cafe, "Roof", Vector3.new(48, 1, 38), CFrame.new(ox, 11.5, oz), DARK, Enum.Material.Concrete)
+	-- storefront glass + sign
+	local glass = part(cafe, "GlassFront", Vector3.new(46, 7, 0.4), CFrame.new(ox, 7.5, oz + 19), Color3.fromRGB(140, 210, 235), Enum.Material.Glass)
+	glass.Transparency = 0.45
+	sign(cafe, "CafeSign", Vector3.new(ox, 9.6, oz + 19.6), Vector3.new(ox, 9.6, oz + 40), Vector3.new(30, 3.6, 0.5),
+		ownerName .. "'s GAMING CAFE", TEAL, 44)
+	-- ceiling light panels
+	for ix = -1, 1 do
+		for iz = -1, 1 do
+			local panel = neon(cafe, "CeilLight", Vector3.new(9, 0.3, 2.4), CFrame.new(ox + ix * 14, 10.8, oz + iz * 10), Color3.fromRGB(210, 238, 255))
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(220, 240, 255)
+			pl.Range = 30
+			pl.Brightness = 1.4
+			pl.Parent = panel
+		end
+	end
+	-- reception counter + register
+	part(cafe, "Counter", Vector3.new(14, 2.4, 3), CFrame.new(ox - 14, 1.2, oz + 14), DARK, Enum.Material.Metal)
+	part(cafe, "CounterTop", Vector3.new(15, 0.35, 4), CFrame.new(ox - 14, 2.6, oz + 14), GOLD, Enum.Material.Metal)
+	local register = part(cafe, "Register", Vector3.new(2.4, 1.6, 1.6), CFrame.new(ox - 14, 3.6, oz + 14), Color3.fromRGB(30, 34, 44), Enum.Material.Metal)
+	neon(cafe, "RegisterScreen", Vector3.new(1.8, 0.9, 0.15), CFrame.new(ox - 14, 3.9, oz + 14.9), TEAL)
+	refs.registerPos = Vector3.new(ox - 14, 1, oz + 10)
+	-- lounge: sofa + rug + plant corners
+	part(cafe, "Rug", Vector3.new(16, 0.1, 8), CFrame.new(ox + 14, 0.56, oz + 12), Color3.fromRGB(90, 40, 90), Enum.Material.SmoothPlastic)
+	part(cafe, "Sofa", Vector3.new(9, 1.6, 3), CFrame.new(ox + 14, 1.3, oz + 13.5), Color3.fromRGB(100, 60, 120), Enum.Material.SmoothPlastic)
+	part(cafe, "SofaBack", Vector3.new(9, 3.2, 0.9), CFrame.new(ox + 14, 2.1, oz + 15), Color3.fromRGB(85, 50, 105), Enum.Material.SmoothPlastic)
+	for _, dx in ipairs({ -21, 21 }) do
+		part(cafe, "PlantPot", Vector3.new(2, 1.8, 2), CFrame.new(ox + dx, 0.9, oz + 16), Color3.fromRGB(90, 60, 40), Enum.Material.Metal)
+		local leaf = part(cafe, "Plant", Vector3.new(2.6, 2.6, 2.6), CFrame.new(ox + dx, 3, oz + 16), Color3.fromRGB(35, 100, 50), Enum.Material.Grass, Enum.PartType.Ball)
+		leaf.CanCollide = false
+	end
+	-- wall posters (fun gaming art as text plates)
+	sign(cafe, "Poster1", Vector3.new(ox - 12, 6.5, oz - 18.4), Vector3.new(ox - 12, 6.5, oz), Vector3.new(10, 5, 0.3), "GG\nNO RE", Color3.fromRGB(255, 190, 80), 54)
+	sign(cafe, "Poster2", Vector3.new(ox + 2, 6.5, oz - 18.4), Vector3.new(ox + 2, 6.5, oz), Vector3.new(10, 5, 0.3), "PLAY\nMORE", TEAL, 54)
+	sign(cafe, "Poster3", Vector3.new(ox + 16, 6.5, oz - 18.4), Vector3.new(ox + 16, 6.5, oz), Vector3.new(10, 5, 0.3), "LVL\nUP!", Color3.fromRGB(255, 110, 180), 54)
+	-- snack bar (visual always, income active after purchase)
+	local snack = Instance.new("Folder")
+	snack.Name = "SnackBar"
+	snack.Parent = cafe
+	part(snack, "SnackCounter", Vector3.new(12, 2.6, 3), CFrame.new(ox + 16, 1.3, oz - 14), Color3.fromRGB(120, 60, 40), Enum.Material.Wood)
+	part(snack, "SnackShelf", Vector3.new(12, 0.4, 2), CFrame.new(ox + 16, 4.4, oz - 15), DARK, Enum.Material.Metal)
+	for i = 1, 6 do
+		part(snack, "SnackItem", Vector3.new(1, 1.2, 1), CFrame.new(ox + 11 + i * 1.7, 5.2, oz - 15),
+			Color3.fromHSV(i / 6, 0.7, 0.9), Enum.Material.SmoothPlastic)
+	end
+	local vend = part(snack, "VendingMachine", Vector3.new(3.4, 7, 2), CFrame.new(ox + 8.5, 3.5, oz - 16.5), Color3.fromRGB(30, 90, 140), Enum.Material.Metal)
+	neon(snack, "VendGlow", Vector3.new(2.4, 4.4, 0.2), CFrame.new(ox + 8.5, 3.8, oz - 15.4), Color3.fromRGB(120, 220, 255))
+	refs.snackFolder = snack
+
+	-- purchase pads near entrance
+	local function pad(name, dx, color, label)
+		local p = part(cafe, name, Vector3.new(6, 0.7, 6), CFrame.new(ox + dx, 0.85, oz + 8), color, Enum.Material.Neon)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Prompt"
+		prompt.ActionText = label
+		prompt.ObjectText = name
+		prompt.HoldDuration = 0.4
+		prompt.Parent = p
+		return p
+	end
+	refs.buyPad = pad("BuyStationPad", 6, Color3.fromRGB(20, 200, 120), "Buy Station")
+	refs.collectPad = pad("CollectPad", 14, Color3.fromRGB(255, 200, 60), "Collect Register")
+	return refs
+end
+
+-- station local grid position (3 rows x 6)
+function CafeBuilder.StationPosition(origin, index)
+	local col = (index - 1) % 6
+	local row = math.floor((index - 1) / 6)
+	return Vector3.new(origin.X - 17.5 + col * 7, 0.5, origin.Z - 12 + row * 7)
+end
+
+function CafeBuilder.BuildStation(cafeFolder, index, pos, tier)
+	local g = Instance.new("Folder")
+	g.Name = "Station" .. index
+	g.Parent = cafeFolder
+	local glow = TIER_COLORS[math.min(#TIER_COLORS, tier)]
+	-- desk
+	local desk = part(g, "Desk", Vector3.new(5.6, 0.35, 2.2), CFrame.new(pos + Vector3.new(0, 2.1, -0.9)), DARK, Enum.Material.Metal)
+	part(g, "DeskLegL", Vector3.new(0.3, 2, 1.8), CFrame.new(pos + Vector3.new(-2.5, 1, -0.9)), DARK, Enum.Material.Metal)
+	part(g, "DeskLegR", Vector3.new(0.3, 2, 1.8), CFrame.new(pos + Vector3.new(2.5, 1, -0.9)), DARK, Enum.Material.Metal)
+	-- dual monitors with glowing screens
+	for _, dx in ipairs({ -1.25, 1.25 }) do
+		part(g, "Monitor", Vector3.new(2.2, 1.4, 0.16), CFrame.new(pos + Vector3.new(dx, 3.3, -1.6)), Color3.fromRGB(12, 13, 18), Enum.Material.Metal)
+		neon(g, "Screen", Vector3.new(2, 1.15, 0.08), CFrame.new(pos + Vector3.new(dx, 3.3, -1.5)), glow)
+	end
+	part(g, "Keyboard", Vector3.new(2.4, 0.14, 0.8), CFrame.new(pos + Vector3.new(0, 2.35, -0.5)), Color3.fromRGB(20, 22, 30), Enum.Material.SmoothPlastic)
+	neon(g, "KeyboardGlow", Vector3.new(2.3, 0.06, 0.7), CFrame.new(pos + Vector3.new(0, 2.44, -0.5)), glow)
+	-- PC tower with RGB strip
+	part(g, "PCTower", Vector3.new(1.1, 2.4, 2.2), CFrame.new(pos + Vector3.new(3.1, 1.7, -0.9)), Color3.fromRGB(16, 18, 24), Enum.Material.Metal)
+	neon(g, "TowerGlow", Vector3.new(0.14, 2, 1.8), CFrame.new(pos + Vector3.new(3.68, 1.7, -0.9)), glow)
+	-- gaming chair (the sit target marker)
+	local chair = Instance.new("Seat")
+	chair.Name = "Chair"
+	chair.Anchored = true
+	chair.Size = Vector3.new(2.2, 0.5, 2)
+	chair.CFrame = CFrame.new(pos + Vector3.new(0, 1.1, 0.9))
+	chair.Color = Color3.fromRGB(120, 30, 60)
+	chair.Material = Enum.Material.SmoothPlastic
+	chair.Parent = g
+	part(g, "ChairBack", Vector3.new(2.2, 2.6, 0.4), CFrame.new(pos + Vector3.new(0, 2.4, 1.85)), Color3.fromRGB(120, 30, 60), Enum.Material.SmoothPlastic)
+	neon(g, "ChairGlow", Vector3.new(1.8, 0.18, 0.1), CFrame.new(pos + Vector3.new(0, 3.4, 1.62)), glow)
+	-- status light (green free / red broken / yellow busy handled by server)
+	local status = neon(g, "StatusLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(pos + Vector3.new(-3, 4.4, -0.9)), Color3.fromRGB(60, 255, 120))
+	local pl = Instance.new("PointLight")
+	pl.Color = glow
+	pl.Range = 7
+	pl.Brightness = 0.7
+	pl.Parent = status
+	-- repair prompt (enabled only when broken)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "RepairPrompt"
+	prompt.ActionText = "Repair"
+	prompt.ObjectText = "Station " .. index
+	prompt.Enabled = false
+	prompt.Parent = g
+	prompt.Adornee = g:FindFirstChild("Desk")
+	return { folder = g, chair = chair, status = status, glowColor = glow, pos = pos, repairPrompt = prompt }
+end
+
+-- ============ PEOPLE (articulated part rig, animated by server) ============
+local SKIN = { Color3.fromRGB(232, 190, 155), Color3.fromRGB(190, 140, 105), Color3.fromRGB(140, 95, 65), Color3.fromRGB(250, 215, 180) }
+local SHIRT = { Color3.fromRGB(230, 80, 80), Color3.fromRGB(70, 140, 255), Color3.fromRGB(80, 210, 130), Color3.fromRGB(255, 190, 60), Color3.fromRGB(170, 90, 255), Color3.fromRGB(255, 120, 180) }
+
+function CafeBuilder.BuildPerson(parent, name, isStaff)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	local skin = SKIN[math.random(1, #SKIN)]
+	local shirt = isStaff and Color3.fromRGB(0, 170, 140) or SHIRT[math.random(1, #SHIRT)]
+	local pants = Color3.fromRGB(math.random(30, 70), math.random(30, 70), math.random(45, 90))
+	local function pp(n, size, color)
+		local p = part(model, n, size, CFrame.new(), color, Enum.Material.SmoothPlastic)
+		p.CanCollide = false
+		return p
+	end
+	local rig = {}
+	rig.Torso = pp("Torso", Vector3.new(2.05, 2.3, 1.05), shirt)
+	rig.Head = pp("Head", Vector3.new(1.45, 1.45, 1.35), skin)
+	rig.Hair = pp("Hair", Vector3.new(1.55, 0.45, 1.45), Color3.fromRGB(math.random(25, 80), math.random(18, 55), math.random(10, 35)))
+	rig.ArmL = pp("ArmL", Vector3.new(0.62, 2.1, 0.7), shirt)
+	rig.ArmR = pp("ArmR", Vector3.new(0.62, 2.1, 0.7), shirt)
+	rig.LegL = pp("LegL", Vector3.new(0.78, 2.1, 0.85), pants)
+	rig.LegR = pp("LegR", Vector3.new(0.78, 2.1, 0.85), pants)
+	if isStaff then
+		rig.Cap = pp("Cap", Vector3.new(1.6, 0.3, 1.6), Color3.fromRGB(0, 120, 100))
+	end
+	-- floating name
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "NameGui"
+	gui.Size = UDim2.fromOffset(180, 44)
+	gui.StudsOffset = Vector3.new(0, 3.6, 0)
+	gui.LightInfluence = 0
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 20
+	l.TextColor3 = Color3.fromRGB(255, 255, 255)
+	l.TextStrokeTransparency = 0.4
+	l.Text = name
+	l.Parent = gui
+	gui.Parent = rig.Head
+	return { model = model, rig = rig, cap = rig.Cap }
+end
+
+-- Pose the rig. cf = torso CFrame. phase = walk swing phase.
+-- sitting: legs bent forward, torso lower handled by caller cf.
+function CafeBuilder.Pose(person, cf, phase, sitting)
+	local rig = person.rig
+	rig.Torso.CFrame = cf
+	rig.Head.CFrame = cf * CFrame.new(0, 1.95, 0)
+	rig.Hair.CFrame = cf * CFrame.new(0, 2.72, 0)
+	if rig.Cap then rig.Cap.CFrame = cf * CFrame.new(0, 2.62, 0) end
+	local swing = math.sin(phase) * 0.55
+	if sitting then swing = 0 end
+	-- arms swing from shoulders
+	rig.ArmL.CFrame = cf * CFrame.new(-1.35, 0.95, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
+	rig.ArmR.CFrame = cf * CFrame.new(1.35, 0.95, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
+	if sitting then
+		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
+		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(math.rad(-85), 0, 0) * CFrame.new(0, -0.95, 0)
+	else
+		rig.LegL.CFrame = cf * CFrame.new(-0.52, -1.1, 0) * CFrame.Angles(-swing, 0, 0) * CFrame.new(0, -1.05, 0)
+		rig.LegR.CFrame = cf * CFrame.new(0.52, -1.1, 0) * CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.05, 0)
+	end
+end
+
+return CafeBuilder
+]]></string>
+      </Properties>
+    </Item>
+    <Item class="Script" referent="6">
+      <Properties>
+        <string name="Name">Main</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[-- ============================================================
+-- PIXEL CAFE TYCOON - SERVER (authoritative)
+-- Multiplayer cafe street: each player gets a plot, NPC customers
+-- walk in, sit, pay. Big-number economy, offline earnings, saves.
+-- ============================================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BigNum = require(Shared:WaitForChild("BigNum"))
+local Config = require(Shared:WaitForChild("Config"))
+local CafeBuilder = require(script.Parent:WaitForChild("CafeBuilder"))
+
+Lighting.ClockTime = 14
+Lighting.Brightness = 2.4
+Lighting.Ambient = Color3.fromRGB(70, 76, 92)
+Lighting.FogEnd = 600
+
+math.randomseed(os.time())
+
+-- ---------- remotes ----------
+local remotes = Instance.new("Folder")
+remotes.Name = "CafeRemotes"
+remotes.Parent = ReplicatedStorage
+local actionRemote = Instance.new("RemoteEvent")
+actionRemote.Name = "Action"
+actionRemote.Parent = remotes
+local notifyRemote = Instance.new("RemoteEvent")
+notifyRemote.Name = "Notify"
+notifyRemote.Parent = remotes
+local getStateRemote = Instance.new("RemoteFunction")
+getStateRemote.Name = "GetState"
+getStateRemote.Parent = remotes
+
+local street = CafeBuilder.BuildStreet(Workspace)
+
+-- ---------- profiles ----------
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore(Config.SAVE_DATASTORE)
+end)
+
+local profiles = {} -- [player] = profile
+local cafes = {} -- [player] = cafe record
+local usedPlots = {}
+
+local CUSTOMER_NAMES = { "Alex", "Mia", "Leo", "Zoe", "Max", "Ivy", "Sam", "Luna", "Kai", "Nina", "Omar", "Ruby", "Eli", "Tara", "Jay", "Maya" }
+
+local function defaultProfile()
+	return {
+		Cash = BigNum.fromNumber(Config.START_CASH),
+		Register = BigNum.fromNumber(0),
+		Lifetime = BigNum.fromNumber(0),
+		stations = 1,
+		tier = 1,
+		expand = 0,
+		snack = false,
+		cleaner = false,
+		tech = false,
+		manager = false,
+		stars = 0,
+		lastDaily = 0,
+		passes = { DoubleCash = false, AutoCollect = false, VIP = false },
+	}
+end
+
+local function economyView(p)
+	return {
+		stations = p.stations, tier = p.tier, snack = p.snack, cleaner = p.cleaner,
+		tech = p.tech, manager = p.manager, stars = p.stars, passes = p.passes,
+	}
+end
+
+local function maxStations(p)
+	return 6 + p.expand * 6
+end
+
+local function notify(player, text)
+	notifyRemote:FireClient(player, text)
+end
+
+local function refreshAttributes(player)
+	local p = profiles[player]
+	if not p then return end
+	player:SetAttribute("CashText", BigNum.format(p.Cash))
+	player:SetAttribute("RegisterText", BigNum.format(p.Register))
+	player:SetAttribute("IncomeText", BigNum.format(Config.IncomePerMinute(economyView(p))))
+	player:SetAttribute("Stars", p.stars)
+	player:SetAttribute("Stations", p.stations)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		stats:FindFirstChild("Franchise").Value = p.stars
+		stats:FindFirstChild("Stations").Value = p.stations
+	end
+end
+
+-- ---------- cafe construction ----------
+local function stationStateReset(rec)
+	rec.stationState = {}
+	for i = 1, #rec.stationRefs do
+		rec.stationState[i] = { busy = false, broken = false, brokenAt = 0 }
+	end
+end
+
+local function rebuildStations(player)
+	local rec = cafes[player]
+	local p = profiles[player]
+	for _, s in ipairs(rec.stationRefs) do
+		s.folder:Destroy()
+	end
+	rec.stationRefs = {}
+	for i = 1, p.stations do
+		local pos = CafeBuilder.StationPosition(rec.origin, i)
+		local s = CafeBuilder.BuildStation(rec.refs.folder, i, pos, p.tier)
+		table.insert(rec.stationRefs, s)
+		local idx = i
+		s.repairPrompt.Triggered:Connect(function(plr)
+			if plr == player and rec.stationState[idx] and rec.stationState[idx].broken then
+				rec.stationState[idx].broken = false
+				s.repairPrompt.Enabled = false
+				s.status.Color = Color3.fromRGB(60, 255, 120)
+				notify(player, "Station " .. idx .. " repaired!")
+			end
+		end)
+	end
+	stationStateReset(rec)
+end
+
+local function spawnStaff(player, role)
+	local rec = cafes[player]
+	local names = { cleaner = "Cleaner Kim", tech = "Tech Ravi", manager = "Manager Ada" }
+	local person = CafeBuilder.BuildPerson(rec.refs.folder, names[role] or "Staff", true)
+	table.insert(rec.movers, {
+		kind = "staff", person = person, cf = CFrame.new(rec.origin + Vector3.new(-8, 3.1, 8)),
+		target = rec.origin + Vector3.new(math.random(-16, 16), 0, math.random(-10, 14)),
+		phase = 0, sitting = false, speed = 4,
+	})
+	rec.staff[role] = person
+end
+
+local function buildPlayerCafe(player, plot)
+	local origin = Vector3.new((plot - 1 - 3.5) * 95, 0, -6)
+	local refs = CafeBuilder.BuildCafe(street, player.DisplayName, origin)
+	local rec = {
+		refs = refs, origin = origin, plot = plot, stationRefs = {},
+		stationState = {}, npcs = {}, movers = {}, staff = {},
+	}
+	cafes[player] = rec
+	rebuildStations(player)
+	refs.buyPad.Prompt.Triggered:Connect(function(plr)
+		if plr == player then actionRemote:FireClient(plr, "__openShop") end
+	end)
+	refs.collectPad.Prompt.Triggered:Connect(function(plr)
+		if plr == player then doCollect(player) end
+	end)
+	local p = profiles[player]
+	if p.cleaner then spawnStaff(player, "cleaner") end
+	if p.tech then spawnStaff(player, "tech") end
+	if p.manager then spawnStaff(player, "manager") end
+end
+
+-- ---------- money actions ----------
+function doCollect(player)
+	local p = profiles[player]
+	if not p then return end
+	if p.Register.m == 0 then
+		notify(player, "Register is empty - customers pay while stations are busy.")
+		return
+	end
+	p.Cash = BigNum.add(p.Cash, p.Register)
+	notify(player, "Collected " .. BigNum.format(p.Register) .. " Cash!")
+	p.Register = BigNum.fromNumber(0)
+	refreshAttributes(player)
+end
+
+local function charge(player, cost, what)
+	local p = profiles[player]
+	if not BigNum.gte(p.Cash, cost) then
+		notify(player, "Need " .. BigNum.format(cost) .. " Cash for " .. what .. " (you have " .. BigNum.format(p.Cash) .. ")")
+		return false
+	end
+	p.Cash = BigNum.sub(p.Cash, cost)
+	return true
+end
+
+local ACTIONS = {}
+
+ACTIONS.BuyStation = function(player)
+	local p = profiles[player]
+	if p.stations >= maxStations(p) then
+		notify(player, "Station limit reached - buy EXPAND to unlock more rows!")
+		return
+	end
+	local cost = Config.StationCost(p.stations)
+	if charge(player, cost, "a new station") then
+		p.stations = p.stations + 1
+		rebuildStations(player)
+		notify(player, "New gaming station installed! (" .. p.stations .. " total)")
+		refreshAttributes(player)
+	end
+end
+
+ACTIONS.Upgrade = function(player)
+	local p = profiles[player]
+	if p.tier >= 7 then
+		notify(player, "PCs are already REALITY-BENDING tier!")
+		return
+	end
+	local cost = Config.UpgradeAllCost(p.stations, p.tier)
+	if charge(player, cost, "PC upgrade") then
+		p.tier = p.tier + 1
+		rebuildStations(player)
+		notify(player, "All PCs upgraded to Tier " .. p.tier .. "!")
+		refreshAttributes(player)
+	end
+end
+
+ACTIONS.Expand = function(player)
+	local p = profiles[player]
+	if p.expand >= 2 then
+		notify(player, "Cafe fully expanded!")
+		return
+	end
+	local cost = BigNum.mulNumber(BigNum.fromNumber(Config.EXPAND_COST), (p.expand + 1) * 4)
+	if charge(player, cost, "expansion") then
+		p.expand = p.expand + 1
+		notify(player, "Expanded! Now up to " .. maxStations(p) .. " stations.")
+		refreshAttributes(player)
+	end
+end
+
+ACTIONS.Snack = function(player)
+	local p = profiles[player]
+	if p.snack then notify(player, "Snack bar already active!") return end
+	if charge(player, BigNum.fromNumber(Config.SNACK_COST), "snack bar") then
+		p.snack = true
+		notify(player, "Snack bar active: income x" .. Config.SNACK_MULT .. "!")
+		refreshAttributes(player)
+	end
+end
+
+local function hire(role, cost, label)
+	return function(player)
+		local p = profiles[player]
+		if p[role] then notify(player, label .. " already hired!") return end
+		if charge(player, BigNum.fromNumber(cost), label) then
+			p[role] = true
+			spawnStaff(player, role)
+			notify(player, label .. " hired!")
+			refreshAttributes(player)
+		end
+	end
+end
+ACTIONS.Cleaner = hire("cleaner", Config.CLEANER_COST, "Cleaner")
+ACTIONS.Tech = hire("tech", Config.TECH_COST, "Technician")
+ACTIONS.Manager = hire("manager", Config.MANAGER_COST, "Manager")
+
+ACTIONS.Collect = function(player) doCollect(player) end
+
+ACTIONS.Daily = function(player)
+	local p = profiles[player]
+	if os.time() - (p.lastDaily or 0) < 20 * 3600 then
+		notify(player, "Daily reward not ready yet.")
+		return
+	end
+	p.lastDaily = os.time()
+	local reward = BigNum.mulNumber(Config.IncomePerMinute(economyView(p)), 60)
+	if BigNum.compare(reward, BigNum.fromNumber(2500)) < 0 then reward = BigNum.fromNumber(2500) end
+	p.Cash = BigNum.add(p.Cash, reward)
+	notify(player, "Daily reward: +" .. BigNum.format(reward) .. " Cash!")
+	refreshAttributes(player)
+end
+
+ACTIONS.Rebirth = function(player)
+	local p = profiles[player]
+	local req = BigNum.grow(Config.REBIRTH_LIFETIME_REQ, 10, p.stars)
+	if not BigNum.gte(p.Lifetime, req) then
+		notify(player, "Rebirth needs " .. BigNum.format(req) .. " lifetime earnings.")
+		return
+	end
+	p.stars = p.stars + 1
+	p.Cash = BigNum.fromNumber(Config.START_CASH)
+	p.Register = BigNum.fromNumber(0)
+	p.stations = 1
+	p.tier = 1
+	p.expand = 0
+	p.snack, p.cleaner, p.tech, p.manager = false, false, false, false
+	local rec = cafes[player]
+	for _, m in ipairs(rec.movers) do m.person.model:Destroy() end
+	rec.movers = {}
+	rec.staff = {}
+	rebuildStations(player)
+	notify(player, "FRANCHISE! You now have " .. p.stars .. " star(s): permanent income boost!")
+	refreshAttributes(player)
+end
+
+actionRemote.OnServerEvent:Connect(function(player, actionName)
+	if actionName == "__openShop" then return end
+	local fn = ACTIONS[actionName]
+	if fn then fn(player) end
+end)
+
+-- ---------- NPC customers ----------
+local allNPCs = {}
+
+local function freeStation(rec)
+	for i, st in ipairs(rec.stationState) do
+		if not st.busy and not st.broken then return i end
+	end
+	return nil
+end
+
+local function spawnCustomer(player)
+	local rec = cafes[player]
+	local p = profiles[player]
+	if not rec or not p then return end
+	local idx = freeStation(rec)
+	if not idx then return end
+	rec.stationState[idx].busy = true
+	local s = rec.stationRefs[idx]
+	s.status.Color = Color3.fromRGB(255, 220, 80)
+	local name = CUSTOMER_NAMES[math.random(1, #CUSTOMER_NAMES)]
+	local person = CafeBuilder.BuildPerson(rec.refs.folder, name, false)
+	local startPos = Vector3.new(rec.origin.X + math.random(-8, 8), 0, rec.origin.Z + 44)
+	local npc = {
+		kind = "customer", person = person, cafePlayer = player, station = idx,
+		cf = CFrame.new(startPos + Vector3.new(0, 3.1, 0)),
+		target = s.pos + Vector3.new(0, 0, 4.5), phase = math.random() * 6,
+		sitting = false, speed = 5 + math.random() * 2, state = "toStation",
+		sitTime = 0, sitDuration = math.random(18, 38),
+	}
+	table.insert(rec.npcs, npc)
+	table.insert(allNPCs, npc)
+	table.insert(rec.movers, npc)
+end
+
+local function removeNPC(npc)
+	npc.person.model:Destroy()
+	for i, n in ipairs(allNPCs) do if n == npc then table.remove(allNPCs, i) break end end
+	local rec = cafes[npc.cafePlayer]
+	if rec then
+		for i, n in ipairs(rec.movers) do if n == npc then table.remove(rec.movers, i) break end end
+	end
+end
+
+-- movement + animation loop
+task.spawn(function()
+	while true do
+		local dt = task.wait(0.05)
+		for _, rec in pairs(cafes) do
+			local toRemove = {}
+			for _, npc in ipairs(rec.movers) do
+				if npc.kind == "customer" then
+					if npc.state == "toStation" or npc.state == "leaving" then
+						local pos = npc.cf.Position
+						local target = Vector3.new(npc.target.X, pos.Y, npc.target.Z)
+						local delta = target - pos
+						delta = Vector3.new(delta.X, 0, delta.Z)
+						local dist = delta.Magnitude
+						if dist < 0.6 then
+							if npc.state == "toStation" then
+								npc.state = "sitting"
+								npc.sitting = true
+								local s = rec.stationRefs[npc.station]
+								local chairPos = s.pos + Vector3.new(0, 0, 0.9)
+								npc.cf = CFrame.lookAt(Vector3.new(chairPos.X, 2.75, chairPos.Z), Vector3.new(chairPos.X, 2.75, chairPos.Z - 1))
+								CafeBuilder.Pose(npc.person, npc.cf, 0, true)
+							else
+								table.insert(toRemove, npc)
+							end
+						else
+							local step = delta.Unit * math.min(dist, npc.speed * dt)
+							local newPos = pos + step
+							npc.phase = npc.phase + dt * 9
+							local bob = math.abs(math.sin(npc.phase)) * 0.15
+							npc.cf = CFrame.lookAt(Vector3.new(newPos.X, 3.1 + bob, newPos.Z), Vector3.new(target.X, 3.1, target.Z))
+							CafeBuilder.Pose(npc.person, npc.cf, npc.phase, false)
+						end
+					elseif npc.state == "sitting" then
+						npc.sitTime = npc.sitTime + dt
+						CafeBuilder.Pose(npc.person, npc.cf, 0, true)
+						if npc.sitTime >= npc.sitDuration then
+							npc.state = "leaving"
+							npc.sitting = false
+							local st = rec.stationState[npc.station]
+							st.busy = false
+							local s = rec.stationRefs[npc.station]
+							-- random breakage
+							local breakChance = profiles[npc.cafePlayer].tech and 0.04 or 0.12
+							if math.random() < breakChance then
+								st.broken = true
+								st.brokenAt = os.clock()
+								s.status.Color = Color3.fromRGB(255, 60, 60)
+								s.repairPrompt.Enabled = true
+								notify(npc.cafePlayer, "Station " .. npc.station .. " broke! Repair it (or hire a Technician).")
+							else
+								s.status.Color = Color3.fromRGB(60, 255, 120)
+							end
+							npc.target = Vector3.new(rec.origin.X + math.random(-8, 8), 0, rec.origin.Z + 46)
+						end
+					end
+				elseif npc.kind == "staff" then
+					local pos = npc.cf.Position
+					local target = Vector3.new(npc.target.X, pos.Y, npc.target.Z)
+					local delta = Vector3.new(target.X - pos.X, 0, target.Z - pos.Z)
+					if delta.Magnitude < 1 then
+						npc.target = rec.origin + Vector3.new(math.random(-17, 17), 0, math.random(-12, 15))
+					else
+						local newPos = pos + delta.Unit * math.min(delta.Magnitude, npc.speed * dt)
+						npc.phase = npc.phase + dt * 8
+						npc.cf = CFrame.lookAt(Vector3.new(newPos.X, 3.1, newPos.Z), Vector3.new(target.X, 3.1, target.Z))
+						CafeBuilder.Pose(npc.person, npc.cf, npc.phase, false)
+					end
+				end
+			end
+			for _, npc in ipairs(toRemove) do removeNPC(npc) end
+		end
+	end
+end)
+
+-- technician auto repair ticker
+task.spawn(function()
+	while true do
+		task.wait(3)
+		for player, rec in pairs(cafes) do
+			local p = profiles[player]
+			if p and p.tech then
+				for i, st in ipairs(rec.stationState) do
+					if st.broken and os.clock() - st.brokenAt > 8 then
+						st.broken = false
+						rec.stationRefs[i].repairPrompt.Enabled = false
+						rec.stationRefs[i].status.Color = Color3.fromRGB(60, 255, 120)
+						notify(player, "Technician repaired Station " .. i .. ".")
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- customer spawner + income tick
+task.spawn(function()
+	while true do
+		task.wait(3)
+		for player, _ in pairs(cafes) do
+			if math.random() < 0.8 then spawnCustomer(player) end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(5)
+		for player, rec in pairs(cafes) do
+			local p = profiles[player]
+			if p then
+				local sitting = 0
+				for _, npc in ipairs(rec.npcs) do if npc.state == "sitting" then sitting = sitting + 1 end end
+				-- clean finished npcs from rec.npcs list
+				for i = #rec.npcs, 1, -1 do
+					if not rec.npcs[i].person.model.Parent then table.remove(rec.npcs, i) end
+				end
+				if sitting > 0 and p.stations > 0 then
+					local perMin = Config.IncomePerMinute(economyView(p))
+					local gain = BigNum.mulNumber(perMin, (sitting / p.stations) * (5 / 60))
+					if p.passes.AutoCollect then
+						p.Cash = BigNum.add(p.Cash, gain)
+					else
+						local cap = Config.RegisterCapacity(economyView(p))
+						local newReg = BigNum.add(p.Register, gain)
+						if BigNum.compare(newReg, cap) > 0 then newReg = cap end
+						p.Register = newReg
+					end
+					p.Lifetime = BigNum.add(p.Lifetime, gain)
+				end
+				refreshAttributes(player)
+			end
+		end
+	end
+end)
+
+-- ---------- state for client UI ----------
+getStateRemote.OnServerInvoke = function(player)
+	local p = profiles[player]
+	if not p then return {} end
+	local rebirthReq = BigNum.grow(Config.REBIRTH_LIFETIME_REQ, 10, p.stars)
+	return {
+		Cash = BigNum.format(p.Cash),
+		Register = BigNum.format(p.Register),
+		RegisterCap = BigNum.format(Config.RegisterCapacity(economyView(p))),
+		IncomePerMin = BigNum.format(Config.IncomePerMinute(economyView(p))),
+		Lifetime = BigNum.format(p.Lifetime),
+		stations = p.stations, maxStations = maxStations(p), tier = p.tier,
+		snack = p.snack, cleaner = p.cleaner, tech = p.tech, manager = p.manager,
+		stars = p.stars,
+		costStation = BigNum.format(Config.StationCost(p.stations)),
+		costUpgrade = BigNum.format(Config.UpgradeAllCost(p.stations, p.tier)),
+		costExpand = BigNum.format(BigNum.mulNumber(BigNum.fromNumber(Config.EXPAND_COST), (p.expand + 1) * 4)),
+		rebirthReq = BigNum.format(rebirthReq),
+	}
+end
+
+-- ---------- save / load ----------
+local function savePlayer(player)
+	local p = profiles[player]
+	if not p or not store then return end
+	local data = {
+		Cash = BigNum.serialize(p.Cash), Register = BigNum.serialize(p.Register), Lifetime = BigNum.serialize(p.Lifetime),
+		stations = p.stations, tier = p.tier, expand = p.expand, snack = p.snack,
+		cleaner = p.cleaner, tech = p.tech, manager = p.manager, stars = p.stars,
+		lastDaily = p.lastDaily, passes = p.passes,
+		incomeSnap = BigNum.serialize(Config.IncomePerMinute(economyView(p))),
+		lastSeen = os.time(),
+	}
+	pcall(function()
+		store:SetAsync("player_" .. player.UserId, data)
+	end)
+end
+
+local function loadPlayer(player)
+	local p = defaultProfile()
+	local offlineGain = nil
+	if store then
+		local ok, data = pcall(function()
+			return store:GetAsync("player_" .. player.UserId)
+		end)
+		if ok and type(data) == "table" then
+			p.Cash = BigNum.deserialize(data.Cash)
+			p.Register = BigNum.deserialize(data.Register)
+			p.Lifetime = BigNum.deserialize(data.Lifetime)
+			p.stations = data.stations or 1
+			p.tier = data.tier or 1
+			p.expand = data.expand or 0
+			p.snack = data.snack or false
+			p.cleaner = data.cleaner or false
+			p.tech = data.tech or false
+			p.manager = data.manager or false
+			p.stars = data.stars or 0
+			p.lastDaily = data.lastDaily or 0
+			p.passes = data.passes or p.passes
+			-- offline earnings, capped at 12h
+			if data.lastSeen and data.incomeSnap then
+				local elapsed = math.min(os.time() - data.lastSeen, Config.OFFLINE_CAP_SECONDS)
+				if elapsed > 300 then
+					local rate = BigNum.deserialize(data.incomeSnap)
+					local gain = BigNum.mulNumber(rate, (elapsed / 60) * Config.OfflineEfficiency(p))
+					p.Cash = BigNum.add(p.Cash, gain)
+					p.Lifetime = BigNum.add(p.Lifetime, gain)
+					offlineGain = BigNum.format(gain)
+				end
+			end
+		end
+	end
+	-- gamepass ownership
+	for passName, passId in pairs(Config.PASSES) do
+		if passId and passId > 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+			end)
+			if ok and owns then p.passes[passName] = true end
+		end
+	end
+	profiles[player] = p
+	return offlineGain
+end
+
+Players.PlayerAdded:Connect(function(player)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local fr = Instance.new("IntValue")
+	fr.Name = "Franchise"
+	fr.Parent = stats
+	local st = Instance.new("IntValue")
+	st.Name = "Stations"
+	st.Parent = stats
+	stats.Parent = player
+
+	local plot = nil
+	for i = 1, Config.MAX_PLOTS do
+		if not usedPlots[i] then plot = i break end
+	end
+	if not plot then
+		player:Kick("This cafe street is full - try another server!")
+		return
+	end
+	usedPlots[plot] = player
+
+	local offlineGain = loadPlayer(player)
+	buildPlayerCafe(player, plot)
+	refreshAttributes(player)
+	if offlineGain then
+		task.delay(4, function()
+			notify(player, "While you were away your cafe earned " .. offlineGain .. " Cash! (offline, max 12h)")
+		end)
+	end
+	task.delay(2, function()
+		notify(player, "Welcome to Pixel Cafe Tycoon! Customers arrive automatically - collect the register and grow!")
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	savePlayer(player)
+	local rec = cafes[player]
+	if rec then
+		usedPlots[rec.plot] = nil
+		rec.refs.folder:Destroy()
+		for _, npc in ipairs(rec.npcs) do
+			npc.person.model:Destroy()
+		end
+		cafes[player] = nil
+	end
+	profiles[player] = nil
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(60)
+		for player, _ in pairs(profiles) do savePlayer(player) end
+	end
+end)
+
+game:BindToClose(function()
+	for player, _ in pairs(profiles) do savePlayer(player) end
+end)
+
+print("[PixelCafe] Server loaded - 8-plot cafe street ready")
+]]></string>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="7">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="8">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="9">
+        <Properties>
+          <string name="Name">Main</string>
+          <string name="Source"><![CDATA[-- ============================================================
+-- PIXEL CAFE TYCOON - CLIENT (UI)
+-- Top resource bar, action buttons, shop/management panel,
+-- toast notifications. All money decisions happen server-side.
+-- ============================================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local remotes = ReplicatedStorage:WaitForChild("CafeRemotes")
+local actionRemote = remotes:WaitForChild("Action")
+local notifyRemote = remotes:WaitForChild("Notify")
+local getStateRemote = remotes:WaitForChild("GetState")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "CafeUI"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local function mkLabel(parent, size, pos, textSize, color, bgTransparency)
+	local l = Instance.new("TextLabel")
+	l.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+	l.BackgroundTransparency = bgTransparency or 0.3
+	l.BorderSizePixel = 0
+	l.Size = size
+	l.Position = pos
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = textSize
+	l.TextWrapped = true
+	l.TextColor3 = color
+	l.Parent = parent
+	return l
+end
+
+-- top bar
+local topBar = Instance.new("Frame")
+topBar.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+topBar.BackgroundTransparency = 0.25
+topBar.BorderSizePixel = 0
+topBar.Size = UDim2.new(1, 0, 0, 92)
+topBar.Parent = gui
+
+local title = mkLabel(topBar, UDim2.new(0.5, 0, 0, 28), UDim2.new(0.015, 0, 0, 4), 22, Color3.fromRGB(0, 255, 200), 1)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "PIXEL CAFE TYCOON"
+
+local cashLabel = mkLabel(topBar, UDim2.new(0.62, 0, 0, 26), UDim2.new(0.015, 0, 0, 32), 20, Color3.fromRGB(255, 220, 100), 1)
+cashLabel.TextXAlignment = Enum.TextXAlignment.Left
+cashLabel.Text = "Cash: ..."
+
+local infoLabel = mkLabel(topBar, UDim2.new(0.62, 0, 0, 24), UDim2.new(0.015, 0, 0, 58), 15, Color3.fromRGB(210, 220, 235), 1)
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.Text = "Loading cafe..."
+
+-- toast
+local toast = mkLabel(gui, UDim2.new(0.8, 0, 0, 44), UDim2.new(0.1, 0, 0.16, 0), 20, Color3.fromRGB(255, 235, 160), 0.25)
+toast.Text = ""
+toast.Visible = false
+local toastToken = 0
+local function showToast(text, seconds)
+	toastToken = toastToken + 1
+	local my = toastToken
+	toast.Text = text
+	toast.Visible = true
+	task.delay(seconds or 4, function()
+		if toastToken == my then toast.Visible = false end
+	end)
+end
+
+-- buttons
+local function mkButton(text, pos, color)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 168, 0, 46)
+	b.Position = pos
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 17
+	b.TextWrapped = true
+	b.TextColor3 = Color3.fromRGB(8, 10, 14)
+	b.Text = text
+	b.Parent = gui
+	return b
+end
+
+local collectBtn = mkButton("COLLECT", UDim2.new(1, -185, 0, 12), Color3.fromRGB(255, 200, 60))
+collectBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Collect") end)
+
+local shopBtn = mkButton("MANAGE CAFE", UDim2.new(1, -185, 0, 66), Color3.fromRGB(0, 255, 200))
+local dailyBtn = mkButton("DAILY", UDim2.new(0.5, -184, 1, -58), Color3.fromRGB(255, 150, 90))
+dailyBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Daily") end)
+local rebirthBtn = mkButton("REBIRTH", UDim2.new(0.5, -8, 1, -58), Color3.fromRGB(200, 140, 255))
+rebirthBtn.MouseButton1Click:Connect(function() actionRemote:FireServer("Rebirth") end)
+
+-- management panel
+local panel = Instance.new("Frame")
+panel.BackgroundColor3 = Color3.fromRGB(12, 14, 24)
+panel.BackgroundTransparency = 0.08
+panel.BorderSizePixel = 0
+panel.Size = UDim2.new(0, 460, 0, 430)
+panel.Position = UDim2.new(1, -476, 0, 168)
+panel.Visible = false
+panel.Parent = gui
+
+local panelTitle = mkLabel(panel, UDim2.new(0.92, 0, 0, 34), UDim2.new(0.04, 0, 0, 8), 21, Color3.fromRGB(0, 255, 200), 1)
+panelTitle.Text = "CAFE MANAGEMENT"
+
+local rowsHolder = Instance.new("Frame")
+rowsHolder.BackgroundTransparency = 1
+rowsHolder.Size = UDim2.new(0.94, 0, 0, 360)
+rowsHolder.Position = UDim2.new(0.03, 0, 0, 48)
+rowsHolder.Parent = panel
+
+local currentState = {}
+local function actionRow(y, labelText, costText, actionName, ownedText)
+	local row = Instance.new("Frame")
+	row.BackgroundColor3 = Color3.fromRGB(22, 25, 38)
+	row.BackgroundTransparency = 0.2
+	row.BorderSizePixel = 0
+	row.Size = UDim2.new(1, 0, 0, 52)
+	row.Position = UDim2.new(0, 0, 0, y)
+	row.Parent = rowsHolder
+
+	local lab = mkLabel(row, UDim2.new(0.66, 0, 0, 24), UDim2.new(0.03, 0, 0, 3), 15, Color3.fromRGB(240, 244, 250), 1)
+	lab.TextXAlignment = Enum.TextXAlignment.Left
+	lab.Text = labelText
+	local cost = mkLabel(row, UDim2.new(0.66, 0, 0, 20), UDim2.new(0.03, 0, 0, 27), 13, Color3.fromRGB(255, 220, 100), 1)
+	cost.TextXAlignment = Enum.TextXAlignment.Left
+	cost.Text = costText
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.28, 0, 0, 36)
+	btn.Position = UDim2.new(0.7, 0, 0, 8)
+	btn.BackgroundColor3 = ownedText and Color3.fromRGB(90, 96, 110) or Color3.fromRGB(20, 200, 120)
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 14
+	btn.TextColor3 = Color3.fromRGB(8, 10, 14)
+	btn.Text = ownedText or "BUY"
+	btn.Parent = row
+	if not ownedText then
+		btn.MouseButton1Click:Connect(function()
+			actionRemote:FireServer(actionName)
+			task.delay(0.4, function() refreshPanel() end)
+		end)
+	end
+	return row
+end
+
+function refreshPanel()
+	if not panel.Visible then return end
+	for _, c in ipairs(rowsHolder:GetChildren()) do c:Destroy() end
+	local s = currentState
+	if not s.Cash then return end
+	local y = 0
+	local function add(label, cost, action, owned)
+		actionRow(y, label, cost, action, owned)
+		y = y + 58
+	end
+	add("Buy Gaming Station (" .. tostring(s.stations) .. "/" .. tostring(s.maxStations) .. ")", s.costStation .. " Cash", "BuyStation", nil)
+	add("Upgrade All PCs (Tier " .. tostring(s.tier) .. "/7)", s.costUpgrade .. " Cash", "Upgrade", s.tier >= 7 and "MAX" or nil)
+	add("Expand Cafe (+6 station slots)", s.costExpand .. " Cash", "Expand", s.maxStations >= 18 and "MAX" or nil)
+	add("Snack Bar (income x1.5)", "2.5K Cash", "Snack", s.snack and "OWNED" or nil)
+	add("Cleaner (+20% income, tidy cafe)", "5K Cash", "Cleaner", s.cleaner and "HIRED" or nil)
+	add("Technician (auto-repair)", "12K Cash", "Tech", s.tech and "HIRED" or nil)
+	add("Manager (offline 70%, x1.4)", "30K Cash", "Manager", s.manager and "HIRED" or nil)
+end
+
+shopBtn.MouseButton1Click:Connect(function()
+	panel.Visible = not panel.Visible
+	if panel.Visible then refreshPanel() end
+end)
+
+actionRemote.OnClientEvent:Connect(function(msg)
+	if msg == "__openShop" then
+		panel.Visible = true
+		refreshPanel()
+	end
+end)
+
+notifyRemote.OnClientEvent:Connect(function(text)
+	showToast(text, 4.5)
+end)
+
+-- state refresh loop
+task.spawn(function()
+	while true do
+		local ok, s = pcall(function()
+			return getStateRemote:InvokeServer()
+		end)
+		if ok and s and s.Cash then
+			currentState = s
+			cashLabel.Text = "Cash: " .. s.Cash .. "    Register: " .. s.Register .. "/" .. s.RegisterCap
+			infoLabel.Text = "Income/min (full): " .. s.IncomePerMin .. "  |  Stations: " .. tostring(s.stations)
+				.. "  Tier " .. tostring(s.tier) .. "  |  Lifetime: " .. s.Lifetime
+				.. "  |  Rebirth at: " .. s.rebirthReq .. "  |  Franchise: " .. tostring(s.stars) .. " star"
+			if panel.Visible then refreshPanel() end
+		end
+		task.wait(2)
+	end
+end)
+
+print("[PixelCafe] Client UI loaded")
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="10">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="Part" referent="11">
+      <Properties>
+        <string name="Name">Baseplate</string>
+        <bool name="Anchored">true</bool>
+        <Color3uint8 name="Color3uint8">4211279</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>-1.2</Y>
+          <Z>10</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>760</X>
+          <Y>1</Y>
+          <Z>200</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="SpawnLocation" referent="12">
+      <Properties>
+        <string name="Name">SpawnLocation</string>
+        <bool name="Anchored">true</bool>
+        <Color3uint8 name="Color3uint8">30809</Color3uint8>
+        <token name="Material">272</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>0.5</Y>
+          <Z>52</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>10</X>
+          <Y>1</Y>
+          <Z>10</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

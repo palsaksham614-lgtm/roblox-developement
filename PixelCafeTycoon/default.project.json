@@ -1,0 +1,46 @@
+{
+  "name": "pixel-cafe-tycoon",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$path": "src/server"
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$path": "src/client"
+      }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Color": [0.25, 0.26, 0.31],
+          "Material": "Concrete",
+          "Position": [0, -1.2, 10],
+          "Size": [760, 1, 200]
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Color": [0, 0.47, 0.35],
+          "Material": "SmoothPlastic",
+          "Position": [0, 0.5, 52],
+          "Size": [10, 1, 10]
+        }
+      }
+    }
+  }
+}
