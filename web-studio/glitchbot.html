@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STEAL A GLITCHBOT! — Full Game</title>
+<link rel="stylesheet" href="glitchbot.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+</script>
+</head>
+<body>
+<div id="topbar">
+  <div class="logo">🤖 STEAL A GLITCHBOT!</div>
+  <div class="res">⚡ <b id="rData">0</b> Data</div>
+  <div class="res">🪙 <b id="rPerSec">0</b>/sec</div>
+  <div class="res">💎 <b id="rRobux">0</b> Demo Robux</div>
+  <div class="res">♻️ <b id="rRebirth">0</b> Rebirths</div>
+  <button id="btnSave">💾 Saved</button>
+</div>
+
+<div id="gameWrap">
+  <canvas id="game"></canvas>
+
+  <div id="startCard">
+    <h1>🤖 STEAL A GLITCHBOT!</h1>
+    <p>Hatch AI robot pets. Earn Data. Evolve them.<br>Then sneak into other labs and <b>STEAL</b> theirs.</p>
+    <button id="btnStart">▶ PLAY</button>
+    <p class="small">WASD move · Mouse look · SHIFT sprint · E interact/steal</p>
+    <button id="btnWipe" class="ghost">Erase save & start zero</button>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div id="objective">Objective: Hatch your first Glitchbot at a plaza terminal!</div>
+    <div id="context" class="hidden"></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="menu" class="hidden">
+    <button data-open="hatch">🥚 HATCH</button>
+    <button data-open="bots">🤖 MY BOTS <span id="botCount"></span></button>
+    <button data-open="shop">🛒 SHOP</button>
+    <button data-open="quests">🎯 QUESTS</button>
+    <button data-open="index">📖 INDEX</button>
+    <button data-open="rebirth">♻️ REBIRTH</button>
+    <button id="btnLock">🔒 LOCK BASE</button>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div id="panelHead"><h2 id="panelTitle">Panel</h2><button id="btnClose">✕</button></div>
+    <div id="panelBody"></div>
+  </div>
+
+  <div id="hatchFx" class="hidden">
+    <div id="egg">🥚</div>
+    <div id="reveal"></div>
+  </div>
+</div>
+
+<script type="module" src="glitchbot.js"></script>
+</body>
+</html>
